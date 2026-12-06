@@ -19,6 +19,8 @@ npm run dev
 
 `npm run dev` starts the Auth (9099) and Firestore (8080) emulators with the UI on 4000, imports `.emulator-data/` if present, seeds the admin account, and runs `next dev` on 3000. Data is exported back on exit. Delete `.emulator-data/` for a clean slate.
 
+To see the app with content, `npm run seed:demo` adds fake people, projects, tasks, events and journal entries to the running emulator (dates relative to today). `npm run seed:demo:wipe` removes only those documents; they are marked `demo: true`. Both refuse to run without the emulator host set.
+
 Sign in at http://localhost:3000 with the admin username and password, or click "Continue with Google" and add a fake account in the emulator popup. A fake Google account only gets in if a mentor invited its email first (Admin page).
 
 ## Testing
