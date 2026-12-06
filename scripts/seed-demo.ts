@@ -171,6 +171,7 @@ for (const [i, [k, title, subteamId, status, priority, start, due, project, who,
     startDate: start === null ? null : day(start), dueDate: due === null ? null : day(due),
     projectId: project ? `demo-project-${project}` : null, assigneeId: who ? uid(who) : null,
     dependsOn: deps.map((d) => `demo-task-${d}`),
+    order: i * 1024,
     createdBy: who ? uid(who) : admin, updatedBy: who ? uid(who) : admin,
     createdAt: ago(35), updatedAt: updated, completedAt: status === "completed" ? updated : null, demo: true,
   });

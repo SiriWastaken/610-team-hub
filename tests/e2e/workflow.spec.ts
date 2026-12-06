@@ -40,8 +40,11 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await expect(page.getByRole("region", { name: "Not started" })).toBeVisible();
 
-  // Keyboard shortcut opens the new task dialog.
-  await page.keyboard.press("c");
+  // N opens the inline composer at the top of Not started; Escape closes it.
+  await page.keyboard.press("n");
+  await expect(page.getByLabel("New task title")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Title").fill("Tune swerve module PID");
   await page.getByRole("dialog").getByLabel("Description").fill("Use the characterization data from the practice field.");
   await page.getByRole("dialog").getByText("More options").click();
@@ -103,19 +106,27 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   // Kanban: quick add with a title and Enter, then drag a card to Completed.
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   const todo = page.getByRole("region", { name: "Not started" });
-  await todo.getByRole("button", { name: "Add task" }).click();
+  await todo.getByRole("button", { name: "Add task", exact: true }).click();
   await page.keyboard.type("Order spare swerve modules");
   await page.keyboard.press("Enter");
-  await expect(todo.getByRole("button", { name: /Order spare swerve modules/ })).toBeVisible();
+  // The composer stays open below the new card for the next one.
+  await page.keyboard.type("Order spare bevel gears");
+  await page.keyboard.press("Enter");
+  await expect(todo.getByRole("button", { name: /Order spare bevel gears/ })).toBeVisible();
   await page.keyboard.press("Escape");
+  const titles = () => todo.locator("li[data-task-id]").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+  await expect.poll(async () => (await titles()).findIndex((t) => t.startsWith("Order spare bevel"))).toBeGreaterThan(
+    (await titles()).findIndex((t) => t.startsWith("Order spare swerve")),
+  );
+
+  // Checking a card off moves it to Completed.
+  const bevel = todo.locator("li", { hasText: "Order spare bevel gears" });
+  await bevel.hover();
+  await bevel.getByRole("checkbox").click();
+  await expect(page.getByRole("region", { name: "Completed" }).getByRole("button", { name: /Order spare bevel gears/ })).toBeVisible();
   const done = page.getByRole("region", { name: "Completed" });
-  // A drag that starts while the board is re-rendering after the quick add can be dropped by the
-  // synthetic mouse events, so retry the gesture rather than sleeping.
-  await expect(async () => {
-    if (await done.getByRole("button", { name: /Tune swerve module PID/ }).count()) return;
-    await todo.getByRole("button", { name: /Tune swerve module PID/ }).dragTo(done);
-    await expect(done.getByRole("button", { name: /Tune swerve module PID/ })).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 15_000 });
+  await todo.getByRole("button", { name: /Tune swerve module PID/ }).dragTo(done);
+  await expect(done.getByRole("button", { name: /Tune swerve module PID/ })).toBeVisible();
   // The move is saved, not just shown.
   await expect
     .poll(async () => (await adminDb().collection("tasks").where("title", "==", "Tune swerve module PID").get()).docs[0]?.get("status"))
