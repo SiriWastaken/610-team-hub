@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
@@ -49,3 +49,21 @@ export const plusDays = (date: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+
+/** Drives the Auth emulator's stand-in for Google's account chooser. */
+export async function googleSignIn(page: Page, context: BrowserContext, email: string, name: string): Promise<void> {
+  await page.goto("/login");
+  const popupPromise = context.waitForEvent("page");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  const popup = await popupPromise;
+  await popup.waitForLoadState("load");
+  const emailField = popup.getByLabel("Email");
+  // The chooser attaches its click handlers after load, so retry until the form opens.
+  await expect(async () => {
+    await popup.getByRole("button", { name: /add new account/i }).click();
+    await expect(emailField).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await emailField.fill(email);
+  await popup.getByLabel("Display name").fill(name);
+  await popup.getByRole("button", { name: /sign in with google/i }).click();
+}

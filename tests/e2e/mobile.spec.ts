@@ -3,7 +3,7 @@ import { login } from "./helpers";
 
 test("mobile: navigation drawer, board, and task details work at phone width", async ({ page }) => {
   await login(page, "member");
-  const nav = page.getByRole("complementary", { name: "Primary" });
+  const nav = page.getByRole("navigation", { name: "Primary" });
   await expect(nav.getByRole("link", { name: "Calendar" })).not.toBeInViewport();
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(nav.getByRole("link", { name: "Programming" })).toBeInViewport();

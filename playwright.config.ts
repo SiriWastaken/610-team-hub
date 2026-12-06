@@ -26,7 +26,7 @@ export default defineConfig({
   timeout: 60_000,
   outputDir: "test-results",
   expect: { timeout: 10_000 },
-  use: { baseURL: E2E.baseURL, trace: "off", viewport: { width: 1360, height: 860 } },
+  use: { baseURL: E2E.baseURL, trace: "off", actionTimeout: 15_000, viewport: { width: 1360, height: 860 } },
   projects: [
     { name: "setup", testMatch: /global\.setup\.ts/ },
     { name: "desktop", testMatch: /.*\.spec\.ts/, testIgnore: /mobile\.spec\.ts/, dependencies: ["setup"] },

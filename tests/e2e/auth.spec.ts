@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { adminDb, login, loginAdmin } from "./helpers";
+import { adminDb, googleSignIn, login, loginAdmin } from "./helpers";
 
 test("signed-out visitors are sent to sign in", async ({ page }) => {
   await page.goto("/calendar");
@@ -41,29 +41,16 @@ test("the dev password never reaches the browser", async ({ page }) => {
 
 test("Google sign-in admits an invited account with the invited role", async ({ page, context }) => {
   await adminDb().doc("invitations/new.student@example.test").set({ role: "member", invitedBy: "e2e", createdAt: new Date(), acceptedAt: null });
-  await page.goto("/login");
-  const popupPromise = context.waitForEvent("page");
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  const popup = await popupPromise;
-  // Auth emulator's stand-in for the Google account chooser.
-  await popup.getByRole("button", { name: /add new account/i }).click();
-  await popup.getByLabel("Email").fill("new.student@example.test");
-  await popup.getByLabel("Display name").fill("New Student").catch(() => {});
-  await popup.getByRole("button", { name: /sign in with google/i }).click();
+  await googleSignIn(page, context, "new.student@example.test", "New Student");
   await expect(page.getByTestId("current-user")).toHaveText("New Student");
   await expect(page.getByText("Member", { exact: true })).toBeVisible();
 });
 
 test("Google sign-in refuses an account that was not invited", async ({ page, context }) => {
-  await page.goto("/login");
-  const popupPromise = context.waitForEvent("page");
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  const popup = await popupPromise;
-  await popup.getByRole("button", { name: /add new account/i }).click();
-  await popup.getByLabel("Email").fill("stranger@example.test");
-  await popup.getByLabel("Display name").fill("Stranger").catch(() => {});
-  await popup.getByRole("button", { name: /sign in with google/i }).click();
+  await googleSignIn(page, context, "stranger@example.test", "Stranger");
   await expect(page.getByRole("alert").filter({ hasText: "has not been invited" })).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
 });
 
 test("members cannot reach the admin page", async ({ page }) => {

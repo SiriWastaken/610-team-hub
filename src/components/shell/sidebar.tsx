@@ -77,7 +77,6 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
           "fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-line bg-sidebar transition-transform duration-200 md:sticky md:top-0 md:h-dvh md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
-        aria-label="Primary"
       >
         <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
           <Logo className="size-5" />
@@ -100,7 +99,7 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
           </button>
         </div>
 
-        <nav className="scroll-quiet flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2 py-1">
+        <nav aria-label="Primary" className="scroll-quiet flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2 py-1">
           <div className="flex flex-col gap-px">
             {NAV.map(({ href, label, icon: Icon }) => (
               <NavLink key={href} href={href} active={isActive(href)}>

@@ -37,34 +37,34 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByText("Project created")).toBeVisible();
 
-  await page.getByRole("link", { name: "Programming" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await expect(page.getByText("No tasks on this board yet")).toBeVisible();
 
   // Keyboard shortcut opens the new task dialog.
   await page.keyboard.press("c");
   await page.getByLabel("Title").fill("Tune swerve module PID");
-  await page.getByLabel("Description").fill("Use the characterization data from the practice field.");
-  await page.getByLabel("Priority").selectOption("high");
-  await page.getByLabel("Start date").fill(today());
-  await page.getByLabel("Due date").fill(plusDays(today(), 5));
-  await page.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
+  await page.getByRole("dialog").getByLabel("Description").fill("Use the characterization data from the practice field.");
+  await page.getByRole("dialog").getByLabel("Priority").selectOption("high");
+  await page.getByRole("dialog").getByLabel("Start date").fill(today());
+  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 5));
+  await page.getByRole("dialog").getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText("Task created")).toBeVisible();
 
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Title").fill("Write auto routines");
-  await page.getByLabel("Start date").fill(plusDays(today(), 6));
-  await page.getByLabel("Due date").fill(plusDays(today(), 12));
-  await page.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
+  await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 6));
+  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 12));
+  await page.getByRole("dialog").getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
   await page.getByPlaceholder("Search tasks to add a dependency").fill("Tune");
-  await page.getByRole("button", { name: /Tune swerve module PID/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Tune swerve module PID/ }).click();
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText("Task created")).toBeVisible();
 
   // Validation feedback comes from the server.
   await page.getByRole("button", { name: "New task" }).click();
-  await page.getByLabel("Start date").fill(plusDays(today(), 3));
-  await page.getByLabel("Due date").fill(plusDays(today(), 1));
+  await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 3));
+  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 1));
   await page.getByLabel("Title").fill("Backwards dates");
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByText("Start date must be on or before the due date").first()).toBeVisible();
@@ -79,13 +79,13 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await shot(page, "03-board");
 
   // Overview reflects real data
-  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Overview" }).click();
   await expect(page.getByRole("region", { name: "Needs attention" }).or(page.locator("section", { hasText: "Needs attention" })).getByText("Tune swerve module PID")).toBeVisible();
   await expect(page.getByText("Swerve drivetrain").first()).toBeVisible();
   await shot(page, "04-overview");
 
   // Timeline draws both tasks and the dependency
-  await page.getByRole("link", { name: "Timeline" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Timeline" }).click();
   const gantt = page.getByTestId("gantt");
   await expect(gantt.getByRole("button", { name: /Tune swerve module PID,/ })).toBeVisible();
   await expect(gantt.getByRole("button", { name: /Write three-piece auto,/ })).toBeVisible();
@@ -93,15 +93,20 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await shot(page, "05-timeline");
 
   // Calendar shows the task on its due date
-  await page.getByRole("link", { name: "Calendar" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Calendar" }).click();
   const due = page.locator(`[data-date="${plusDays(today(), 5)}"]`);
   await expect(due.getByRole("button", { name: /Tune swerve module PID/ })).toBeVisible();
 
   // Complete via the board's status control
-  await page.getByRole("link", { name: "Programming" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await page.getByLabel("Status of Tune swerve module PID").selectOption("completed");
   await expect(page.getByText('Completed "Tune swerve module PID"')).toBeVisible();
-  await expect(page.getByRole("region", { name: "Completed" })).toBeVisible();
+  // Default filter shows open work; completed tasks are one filter away.
+  await expect(page.getByRole("button", { name: "Tune swerve module PID" })).toHaveCount(0);
+  await page.getByLabel("Status", { exact: true }).selectOption("all");
+  const done = page.getByRole("region", { name: "Completed" });
+  await done.getByRole("button", { name: "Completed" }).click();
+  await expect(done.getByRole("button", { name: "Tune swerve module PID" })).toBeVisible();
 });
 
 test("calendar events can be added and appear on overview", async ({ page }) => {
@@ -109,17 +114,17 @@ test("calendar events can be added and appear on overview", async ({ page }) => 
   await page.goto("/calendar");
   await page.getByRole("button", { name: "New event" }).click();
   await page.getByLabel("Title").fill("Week 1 District Event");
-  await page.getByLabel("Type").selectOption("competition");
-  await page.getByLabel("Starts").fill(plusDays(today(), 2));
-  await page.getByLabel("Ends").fill(plusDays(today(), 3));
+  await page.getByRole("dialog").getByLabel("Type").selectOption("competition");
+  await page.getByRole("dialog").getByLabel("Starts").fill(plusDays(today(), 2));
+  await page.getByRole("dialog").getByLabel("Ends").fill(plusDays(today(), 3));
   await page.getByRole("button", { name: "Add event" }).click();
   await expect(page.getByText("Event added")).toBeVisible();
   await expect(page.locator(`[data-date="${plusDays(today(), 3)}"]`).getByRole("button", { name: /Week 1 District Event/ })).toBeVisible();
   await shot(page, "06-calendar");
-  await page.getByRole("link", { name: "Calendar" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Calendar" }).click();
   await page.getByRole("link", { name: "Week" }).click();
   await expect(page.getByRole("button", { name: /Week 1 District Event/ }).first()).toBeVisible();
-  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Overview" }).click();
   await expect(page.getByRole("link", { name: /Week 1 District Event/ })).toBeVisible();
 });
 
@@ -130,11 +135,11 @@ test("journal autosaves and persists across reloads", async ({ page }) => {
   await page.getByRole("button", { name: "New entry" }).first().click();
   await expect(page).toHaveURL(/\/journal\/.+/);
   await page.getByLabel("Title").fill("Build session notes");
-  await page.getByLabel("Entry").fill("Swerve modules aligned.\nNext: tune PID on carpet.");
+  await page.getByLabel("Entry", { exact: true }).fill("Swerve modules aligned.\nNext: tune PID on carpet.");
   await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
   await page.reload();
-  await expect(page.getByLabel("Title")).toHaveValue("Build session notes");
-  await expect(page.getByLabel("Entry")).toHaveValue("Swerve modules aligned.\nNext: tune PID on carpet.");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Build session notes");
+  await expect(page.getByLabel("Entry", { exact: true })).toHaveValue("Swerve modules aligned.\nNext: tune PID on carpet.");
   await expect(page.getByRole("navigation", { name: "Journal entries" }).getByText("Build session notes")).toBeVisible();
   await shot(page, "07-journal");
 });
@@ -142,7 +147,7 @@ test("journal autosaves and persists across reloads", async ({ page }) => {
 test("Discord share builds a summary and the copy fallback works", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await login(page, "exec");
-  await page.getByRole("link", { name: "Programming" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await page.getByRole("button", { name: "Share" }).click();
   const preview = page.getByLabel("Summary preview");
   await expect(preview).toHaveValue(/\*\*Programming: outstanding tasks\*\*/);
@@ -157,7 +162,7 @@ test("Discord share builds a summary and the copy fallback works", async ({ page
 
 test("members can view everything but change nothing", async ({ page }) => {
   await login(page, "member");
-  await page.getByRole("link", { name: "Programming" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
@@ -206,7 +211,7 @@ test("mentor promotes a member, and deleting a subteam needs its exact name", as
 
 test("executive deletes a task", async ({ page }) => {
   await login(page, "exec");
-  await page.getByRole("link", { name: "Programming" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await page.getByRole("button", { name: "Write three-piece auto" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
