@@ -16,8 +16,23 @@ export function calendarItems(tasks: Task[], events: TeamEvent[], days: DateStri
   for (const t of tasks) {
     if (t.dueDate && map.has(t.dueDate)) map.get(t.dueDate)?.push({ kind: "task", date: t.dueDate, task: t });
   }
-  // Events first (competitions above others), then tasks by priority-ish order of title.
-  const rank = (i: CalendarItem) => (i.kind === "event" ? (i.event.type === "competition" ? 0 : 1) : 2);
-  for (const list of map.values()) list.sort((a, b) => rank(a) - rank(b));
+  for (const list of map.values()) list.sort(byDayOrder);
   return map;
+}
+
+/**
+ * Order within a day, like Google Calendar: all-day events first (competitions on top), then timed events
+ * by start time, then tasks due that day with open ones before finished ones. A multi-day event counts as
+ * timed only on its first day.
+ */
+function byDayOrder(a: CalendarItem, b: CalendarItem): number {
+  const key = (i: CalendarItem): [number, string] => {
+    if (i.kind === "task") return [3 + Number(i.task.status === "completed"), i.task.title.toLowerCase()];
+    const time = i.date === i.event.startDate ? i.event.startTime : null;
+    if (!time) return [i.event.type === "competition" ? 0 : 1, i.event.title.toLowerCase()];
+    return [2, `${time} ${i.event.title.toLowerCase()}`];
+  };
+  const [ra, ka] = key(a);
+  const [rb, kb] = key(b);
+  return ra - rb || ka.localeCompare(kb);
 }

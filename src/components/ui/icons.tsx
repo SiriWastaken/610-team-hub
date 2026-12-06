@@ -84,13 +84,13 @@ export function Avatar({ name, photoURL, size = 20 }: { name: string; photoURL?:
     .toUpperCase();
   if (photoURL) {
     // eslint-disable-next-line @next/next/no-img-element -- tiny remote avatar; next/image config adds nothing here
-    return <img src={photoURL} alt="" width={size} height={size} className="shrink-0 rounded-full" referrerPolicy="no-referrer" />;
+    return <img src={photoURL} alt="" width={size} height={size} className="aspect-square shrink-0 rounded-full object-cover" style={{ width: size, height: size }} referrerPolicy="no-referrer" />;
   }
   return (
     <span
       aria-hidden
-      style={{ width: size, height: size, fontSize: size * 0.42 }}
-      className="grid shrink-0 place-items-center rounded-full bg-active font-semibold text-fg-2"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.4), letterSpacing: "0.02em" }}
+      className="grid shrink-0 place-items-center rounded-full bg-active leading-none font-semibold text-fg-2"
     >
       {initials}
     </span>

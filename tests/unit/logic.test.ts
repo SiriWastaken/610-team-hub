@@ -132,6 +132,16 @@ describe("calendar", () => {
     expect(m.get("2027-01-13")?.[0]).toMatchObject({ kind: "event", first: false });
     expect(m.get("2027-01-14")).toHaveLength(0);
   });
+  it("orders a day like Google Calendar: all-day events, then timed events by time, then tasks", () => {
+    const ev = (id: string, startTime: string | null, type: TeamEvent["type"] = "meeting"): TeamEvent => ({
+      id, title: id, description: "", type, startDate: "2027-01-11", endDate: "2027-01-11",
+      startTime, location: "", subteamId: null, createdBy: "u", createdAt: 0, updatedAt: 0,
+    });
+    const done = task({ title: "A done task", dueDate: "2027-01-11", status: "completed" });
+    const open = task({ title: "Z open task", dueDate: "2027-01-11" });
+    const list = calendarItems([done, open], [ev("evening", "18:30"), ev("morning", "09:00"), ev("allday", null), ev("comp", null, "competition"), ev("noon", "12:00")], ["2027-01-11"]).get("2027-01-11")!;
+    expect(list.map((i) => (i.kind === "event" ? i.event.id : i.task.title))).toEqual(["comp", "allday", "morning", "noon", "evening", "Z open task", "A done task"]);
+  });
 });
 
 describe("overview", () => {

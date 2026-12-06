@@ -51,12 +51,17 @@ export function CardBadges({ task }: { task: Task }) {
       )}
       {project && <span className="min-w-0 truncate">{project.name}</span>}
       {people.length > 0 && (
-        <span className="ml-auto flex -space-x-1">
-          {people.map((u) => (
-            <span key={u.uid} title={u.displayName} className="rounded-full ring-2 ring-surface">
-              <Avatar name={u.displayName} photoURL={u.photoURL} />
+        <span className="ml-auto flex shrink-0 items-center gap-1" aria-label={`Members: ${people.map((u) => u.displayName).join(", ")}`}>
+          {people.slice(0, people.length > 3 ? 2 : 3).map((u) => (
+            <span key={u.uid} title={u.displayName} className="flex">
+              <Avatar name={u.displayName} photoURL={u.photoURL} size={22} />
             </span>
           ))}
+          {people.length > 3 && (
+            <span title={people.slice(2).map((u) => u.displayName).join(", ")} className="tabular grid h-[22px] min-w-[22px] place-items-center rounded-full bg-active px-1 text-2xs font-semibold text-fg-2">
+              +{people.length - 2}
+            </span>
+          )}
         </span>
       )}
     </span>
