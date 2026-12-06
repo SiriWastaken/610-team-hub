@@ -3,7 +3,17 @@ import type { Actor } from "@/lib/domain";
 import { ForbiddenError } from "@/lib/permissions";
 import { ValidationError } from "@/lib/validation";
 import { db } from "@/server/firebase-admin";
-import { createTask, deleteTask, setTaskStatus, updateTask } from "@/server/services/tasks";
+import {
+  addAttachment,
+  addComment,
+  createTask,
+  deleteComment,
+  deleteTask,
+  listComments,
+  removeAttachment,
+  setTaskStatus,
+  updateTask,
+} from "@/server/services/tasks";
 import { auditActions, makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor, mentor: Actor, subteamId: string;
@@ -34,15 +44,15 @@ describe("task creation", () => {
     await expect(createTask(exec, { ...base(), startDate: "2027-02-01" })).rejects.toThrow(/Start date/);
     await expect(createTask(exec, { ...base(), status: "done" })).rejects.toBeInstanceOf(ValidationError);
     await expect(createTask(exec, { ...base(), subteamId: "nope" })).rejects.toThrow(/no longer exists/);
-    await expect(createTask(exec, { ...base(), assigneeId: "ghost" })).rejects.toThrow(/no longer exists/);
+    await expect(createTask(exec, { ...base(), assigneeIds: ["ghost"] })).rejects.toThrow(/no longer exists/);
   });
 });
 
 describe("task editing and completion", () => {
   it("updates fields and tracks completion time", async () => {
     const t = await createTask(exec, base());
-    const edited = await updateTask(exec, t.id, { ...base(), title: "Build intake v2", status: "completed", assigneeId: member.uid });
-    expect(edited).toMatchObject({ title: "Build intake v2", status: "completed", assigneeId: member.uid, updatedBy: exec.uid });
+    const edited = await updateTask(exec, t.id, { ...base(), title: "Build intake v2", status: "completed", assigneeIds: [member.uid] });
+    expect(edited).toMatchObject({ title: "Build intake v2", status: "completed", assigneeIds: [member.uid], updatedBy: exec.uid });
     expect(edited.completedAt).not.toBeNull();
 
     await setTaskStatus(exec, { taskId: t.id, status: "in_progress" });
@@ -63,6 +73,51 @@ describe("task editing and completion", () => {
     const b = await createTask(exec, { ...base(), title: "Wire intake", dependsOn: [a.id] });
     expect(b.dependsOn).toEqual([a.id]);
     await expect(updateTask(exec, a.id, { ...base(), dependsOn: [a.id] })).rejects.toThrow(/itself/);
+  });
+});
+
+describe("card edits", () => {
+  it("saves only the fields sent, so edits to different fields never overwrite each other", async () => {
+    const t = await createTask(exec, base());
+    await Promise.all([updateTask(exec, t.id, { title: "Renamed" }), updateTask(mentor, t.id, { assigneeIds: [member.uid, exec.uid] })]);
+    const saved = (await db().doc(`tasks/${t.id}`).get()).data();
+    expect(saved).toMatchObject({ title: "Renamed", assigneeIds: [member.uid, exec.uid], priority: "high", dueDate: "2027-01-20" });
+    // The merged task is still validated as a whole.
+    await expect(updateTask(exec, t.id, { startDate: "2027-02-01" })).rejects.toThrow(/before the due date/);
+  });
+
+  it("lets anyone comment, and only the author or a mentor delete", async () => {
+    const t = await createTask(exec, base());
+    await addComment(member, t.id, { body: "I can help" });
+    await addComment(exec, t.id, { body: "Thanks" });
+    const [mine, theirs] = await listComments(member, t.id);
+    expect((await db().doc(`tasks/${t.id}`).get()).get("commentCount")).toBe(2);
+    await expect(deleteComment(member, t.id, theirs.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(deleteComment(exec, t.id, mine.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await deleteComment(member, t.id, mine.id);
+    await deleteComment(mentor, t.id, theirs.id);
+    expect(await listComments(member, t.id)).toEqual([]);
+    expect((await db().doc(`tasks/${t.id}`).get()).get("commentCount")).toBe(0);
+    await expect(addComment(member, t.id, { body: " " })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("attaches http links, marks Drive links, and refuses other schemes and members", async () => {
+    const t = await createTask(exec, base());
+    await addAttachment(exec, t.id, { url: "https://docs.google.com/document/d/abc/edit", title: "CAD notes" });
+    await addAttachment(exec, t.id, { url: "https://example.com/spec.pdf" });
+    await expect(addAttachment(exec, t.id, { url: "javascript:alert(1)" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(addAttachment(member, t.id, { url: "https://example.com" })).rejects.toBeInstanceOf(ForbiddenError);
+    const attachments = (await db().doc(`tasks/${t.id}`).get()).get("attachments");
+    expect(attachments.map((a: { kind: string }) => a.kind)).toEqual(["drive", "link"]);
+    await removeAttachment(exec, t.id, attachments[0].id);
+    expect((await db().doc(`tasks/${t.id}`).get()).get("attachments")).toHaveLength(1);
+  });
+
+  it("deleting a task removes its comments", async () => {
+    const t = await createTask(exec, base());
+    await addComment(member, t.id, { body: "Hello" });
+    await deleteTask(exec, t.id);
+    expect((await db().collection(`tasks/${t.id}/comments`).get()).size).toBe(0);
   });
 });
 

@@ -64,6 +64,14 @@ describe("writes are server-only", () => {
       await assertFails(deleteDoc(doc(as(uid), "tasks/t1")));
     }
   });
+  it("comments are server-only too, for reads and writes", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "tasks/t1/comments/c1"), { body: "hi", authorId: "member" }));
+    for (const uid of ["member", "exec", "mentor"]) {
+      await assertFails(getDoc(doc(as(uid), "tasks/t1/comments/c1")));
+      await assertFails(setDoc(doc(as(uid), "tasks/t1/comments/c2"), { body: "x", authorId: uid }));
+      await assertFails(deleteDoc(doc(as(uid), "tasks/t1/comments/c1")));
+    }
+  });
   it("users cannot elevate their own role or create a profile", async () => {
     await assertFails(updateDoc(doc(as("member"), "users/member"), { role: "mentor" }));
     await assertFails(updateDoc(doc(as("exec"), "users/exec"), { role: "mentor" }));

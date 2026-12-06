@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { checkOff, orderBetween } from "@/lib/board";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
@@ -166,5 +167,16 @@ describe("discord summary", () => {
     expect(parts.length).toBeGreaterThan(1);
     for (const p of parts) expect(p.length).toBeLessThanOrEqual(2000);
     expect(parts.join("\n")).toContain("line 299");
+  });
+});
+
+describe("board order", () => {
+  it("places a checked-off card on top of Completed and a reopened one at the bottom of Not started", () => {
+    const open = [task({ order: 10 }), task({ order: 20 })];
+    const done = [task({ status: "completed", order: 5 }), task({ status: "completed", order: 50 })];
+    const card = open[0];
+    expect(checkOff(card, [...open, ...done])).toEqual({ status: "completed", order: 5 - 1024 });
+    expect(checkOff(done[1], [...open, ...done])).toEqual({ status: "not_started", order: 20 + 1024 });
+    expect(orderBetween(10, 20)).toBe(15);
   });
 });

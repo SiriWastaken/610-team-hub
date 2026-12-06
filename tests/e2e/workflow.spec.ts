@@ -44,44 +44,66 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await page.keyboard.press("n");
   await expect(page.getByLabel("New task title")).toBeFocused();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "New task" }).click();
-  await page.getByLabel("Title").fill("Tune swerve module PID");
-  await page.getByRole("dialog").getByLabel("Description").fill("Use the characterization data from the practice field.");
-  await page.getByRole("dialog").getByText("More options").click();
-  await page.getByRole("dialog").getByLabel("Priority").selectOption("high");
-  await page.getByRole("dialog").getByLabel("Start date").fill(today());
-  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 5));
-  await page.getByRole("dialog").getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
-  await page.getByRole("button", { name: "Create task" }).click();
-  await expect(page.getByText("Task created")).toBeVisible();
+  // "New task" asks only for a title, then opens the card. Every edit on the card saves on its own.
+  const card = page.getByRole("dialog");
+  const newTask = async (title: string) => {
+    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByLabel("Task title").fill(title);
+    await card.getByRole("button", { name: "Add task" }).click();
+    await expect(card.getByLabel("Title")).toHaveValue(title);
+  };
+  const saved = (title: string) => async () => (await adminDb().collection("tasks").where("title", "==", title).get()).docs[0]?.data();
 
-  await page.getByRole("button", { name: "New task" }).click();
-  await page.getByLabel("Title").fill("Write auto routines");
-  await page.getByRole("dialog").getByText("More options").click();
-  await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 6));
-  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 12));
-  await page.getByRole("dialog").getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
-  await page.getByPlaceholder("Search tasks to add a dependency").fill("Tune");
-  await page.getByRole("dialog").getByRole("button", { name: /Tune swerve module PID/ }).click();
-  await page.getByRole("button", { name: "Create task" }).click();
-  await expect(page.getByText("Task created")).toBeVisible();
+  await newTask("Tune swerve module PID");
+  await card.getByRole("button", { name: "Add more detail" }).click();
+  await card.getByLabel("Description").fill("Use the characterization data from the practice field.");
+  await card.getByRole("button", { name: "Save" }).click();
+  await card.getByLabel("Priority").selectOption("high");
+  await card.getByLabel("Start date").fill(today());
+  await card.getByLabel("Due date").fill(plusDays(today(), 5));
+  await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
+  await card.getByRole("button", { name: "Add members" }).click();
+  await card.getByRole("menuitemcheckbox", { name: "exec" }).click();
+  await card.getByRole("menuitemcheckbox", { name: "member" }).click();
+  await card.getByRole("button", { name: "Add", exact: true }).click();
+  await card.getByLabel("Link", { exact: true }).fill("https://drive.google.com/file/d/abc123/view");
+  await card.getByLabel("Link name").fill("Swerve characterization");
+  await card.getByRole("button", { name: "Attach" }).click();
+  await expect(card.getByRole("link", { name: "Swerve characterization" })).toBeVisible();
+  await expect(card.getByText("Google Drive")).toBeVisible();
+  await card.getByLabel("Write a comment").fill("Practice field is free Thursday.");
+  await page.keyboard.press("Enter");
+  await expect(card.getByText("Practice field is free Thursday.")).toBeVisible();
+  await expect
+    .poll(saved("Tune swerve module PID"))
+    .toMatchObject({
+      description: "Use the characterization data from the practice field.",
+      priority: "high",
+      dueDate: plusDays(today(), 5),
+      assigneeIds: expect.arrayContaining([expect.any(String), expect.any(String)]),
+      attachments: [expect.objectContaining({ kind: "drive", title: "Swerve characterization" })],
+      commentCount: 1,
+    });
+  await shot(page, "02b-card");
+  await page.keyboard.press("Escape");
 
-  // Validation feedback comes from the server.
-  await page.getByRole("button", { name: "New task" }).click();
-  await page.getByRole("dialog").getByText("More options").click();
-  await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 3));
-  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 1));
-  await page.getByLabel("Title").fill("Backwards dates");
-  await page.getByRole("button", { name: "Create task" }).click();
+  await newTask("Write auto routines");
+  await card.getByLabel("Due date").fill(plusDays(today(), 12));
+  await card.getByLabel("Start date").fill(plusDays(today(), 6));
+  await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
+  await card.getByText("Waiting on").click();
+  await card.getByLabel("Find a task to wait on").fill("Tune");
+  await card.getByRole("button", { name: /Tune swerve module PID/ }).click();
+  // Validation still comes from the server.
+  await card.getByLabel("Start date").fill(plusDays(today(), 13));
   await expect(page.getByText("Start date must be on or before the due date").first()).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
-
-  // Edit
-  await page.getByRole("button", { name: "Write auto routines" }).click();
-  await page.getByLabel("Title").fill("Write three-piece auto");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Task saved")).toBeVisible();
+  await expect(card.getByLabel("Start date")).toHaveValue(plusDays(today(), 6));
+  // Rename inline: Enter saves.
+  await card.getByLabel("Title").fill("Write three-piece auto");
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
+  await expect.poll(saved("Write three-piece auto")).toMatchObject({ startDate: plusDays(today(), 6), dependsOn: [expect.any(String)] });
+  await card.getByRole("button", { name: "Close" }).click();
   await shot(page, "03-board");
 
   // Home reflects real data
@@ -197,8 +219,17 @@ test("members can view everything but change nothing", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
   await expect(page.getByLabel("Status of Write three-piece auto")).toHaveCount(0);
   await page.getByRole("button", { name: "Write three-piece auto" }).click();
-  await expect(page.getByText("Only executives and mentors can edit tasks.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  // Members see the card read-only but can still join the conversation.
+  const card = page.getByRole("dialog");
+  await expect(card.getByLabel("Title")).toHaveAttribute("readonly", "");
+  await expect(card.getByLabel("Due date")).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Add members" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Delete task" })).toHaveCount(0);
+  await card.getByLabel("Write a comment").fill("I can help Thursday.");
+  await page.keyboard.press("Enter");
+  await expect(card.getByText("I can help Thursday.")).toBeVisible();
+  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(card.getByText("I can help Thursday.")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("c");
   await expect(page.getByRole("dialog")).toHaveCount(0);
