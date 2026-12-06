@@ -183,6 +183,23 @@ test("members can view everything but change nothing", async ({ page }) => {
   await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
 });
 
+test("changes appear on other people's open pages without a refresh", async ({ page, browser }) => {
+  await login(page, "member");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
+  await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
+
+  const exec = await browser.newPage();
+  await login(exec, "exec");
+  await exec.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
+  await exec.getByRole("button", { name: "New task" }).click();
+  await exec.getByRole("dialog").getByLabel("Title").fill("Tune shooter feedforward");
+  await exec.getByRole("dialog").getByRole("button", { name: "Create task" }).click();
+  await expect(exec.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible();
+  await exec.close();
+
+  await expect(page.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible({ timeout: 10_000 });
+});
+
 test("executives cannot use mentor-only admin", async ({ page }) => {
   await login(page, "exec");
   await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
