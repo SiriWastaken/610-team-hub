@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/domain";
 import { ForbiddenError } from "@/lib/permissions";
 import { db } from "@/server/firebase-admin";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import { createTask } from "@/server/services/tasks";
-import { changeRole, createInvitation, revokeInvitation, setUserDisabled } from "@/server/services/users";
-import { auditActions, makeUser, resetEmulators } from "./helpers";
+import { changeRole, createInvitation, renameUser, revokeInvitation, setUserDisabled } from "@/server/services/users";
+import { createSession } from "@/server/session";
+import { listAuditLog } from "@/server/queries";
+import { auditActions, emulatorIdToken, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor, mentor: Actor;
 const sub = { name: "Programming", color: "blue" };
@@ -65,7 +67,8 @@ describe("user and invitation management (mentor only)", () => {
     expect(inv).toMatchObject({ email: "new@example.test", role: "executive", acceptedAt: null });
     await expect(createInvitation(mentor, { email: "new@example.test", role: "member" })).rejects.toThrow(/already been invited/);
     await expect(createInvitation(mentor, { email: "member@example.test", role: "member" })).rejects.toThrow(/already has an account/);
-    await expect(createInvitation(mentor, { email: "x@example.test", role: "mentor" })).rejects.toThrow();
+    await expect(createInvitation(mentor, { email: "x@example.test", role: "owner" })).rejects.toThrow();
+    await expect(createInvitation(mentor, { email: "coach@example.test", role: "mentor" })).resolves.toMatchObject({ role: "mentor" });
     await revokeInvitation(mentor, "new@example.test");
     expect((await db().doc("invitations/new@example.test").get()).exists).toBe(false);
   });
@@ -75,5 +78,37 @@ describe("user and invitation management (mentor only)", () => {
     await expect(setUserDisabled(mentor, mentor.uid, true)).rejects.toThrow(/own account/);
     await setUserDisabled(mentor, member.uid, true);
     expect((await db().doc(`users/${member.uid}`).get()).get("disabled")).toBe(true);
+  });
+});
+
+describe("renaming and ADMIN_EMAILS admins", () => {
+  it("lets mentors rename people, with an audit entry, and refuses everyone else", async () => {
+    await renameUser(mentor, { uid: member.uid, displayName: "  Sam Rivera " });
+    expect((await db().doc(`users/${member.uid}`).get()).get("displayName")).toBe("Sam Rivera");
+    expect(await auditActions()).toContain("user.rename");
+    await expect(renameUser(exec, { uid: member.uid, displayName: "x" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(renameUser(mentor, { uid: member.uid, displayName: " " })).rejects.toThrow(/Enter a name/);
+  });
+
+  it("gives admins invitations and renaming on top of their role, and nothing more", async () => {
+    const admin = { ...exec, admin: true };
+    await renameUser(admin, { uid: member.uid, displayName: "Renamed by admin" });
+    await createInvitation(admin, { email: "coach@example.test", role: "mentor" });
+    await revokeInvitation(admin, "coach@example.test");
+    await expect(changeRole(admin, { uid: member.uid, role: "executive" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserDisabled(admin, member.uid, true)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(createSubteam(admin, sub)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(listAuditLog(admin)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("reads ADMIN_EMAILS on the server: listed emails can sign in and get the admin flag", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "someone@gmail.test, Boss@Example.test");
+    expect((await createSession(await emulatorIdToken("boss@example.test"))).ok).toBe(true);
+    expect(await createSession(await emulatorIdToken("other@example.test"))).toEqual({ ok: false, reason: "no-access" });
+    const { isAdminEmail } = await import("@/server/admins");
+    expect(isAdminEmail("BOSS@example.test")).toBe(true);
+    expect(isAdminEmail("boss@example.test.evil")).toBe(false);
+    vi.unstubAllEnvs();
+    expect(isAdminEmail("boss@example.test")).toBe(false);
   });
 });

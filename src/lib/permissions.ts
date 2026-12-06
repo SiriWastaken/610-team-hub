@@ -20,14 +20,21 @@ const REQUIRED_ROLE = {
   "subteam:manage": "mentor",
   "subteam:delete": "mentor",
   "user:manage": "mentor",
+  "user:rename": "mentor",
   "invitation:manage": "mentor",
   "audit:read": "mentor",
 } as const satisfies Record<string, Role>;
 
 export type Permission = keyof typeof REQUIRED_ROLE;
 
-export function can(role: Role, permission: Permission): boolean {
-  return RANK[role] >= RANK[REQUIRED_ROLE[permission]];
+/**
+ * Accounts listed in ADMIN_EMAILS get these on top of their role: the Admin page, invitations (any role,
+ * mentor included) and renaming. Nothing else; role changes and removing access stay with mentors.
+ */
+const ADMIN_EXTRAS: readonly Permission[] = ["invitation:manage", "user:rename"];
+
+export function can(role: Role, permission: Permission, admin = false): boolean {
+  return RANK[role] >= RANK[REQUIRED_ROLE[permission]] || (admin && ADMIN_EXTRAS.includes(permission));
 }
 
 export class ForbiddenError extends Error {
@@ -37,6 +44,6 @@ export class ForbiddenError extends Error {
   }
 }
 
-export function assertCan(role: Role, permission: Permission): void {
-  if (!can(role, permission)) throw new ForbiddenError();
+export function assertCan(role: Role, permission: Permission, admin = false): void {
+  if (!can(role, permission, admin)) throw new ForbiddenError();
 }

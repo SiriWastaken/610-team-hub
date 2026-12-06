@@ -19,7 +19,7 @@ test("mentor creates subteams", async ({ page }) => {
   await page.goto("/admin");
   for (const [name, color] of [["Programming", "blue"], ["Mechanical", "green"]]) {
     await page.getByRole("button", { name: "New subteam" }).click();
-    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("Name", { exact: true }).fill(name);
     await page.getByRole("dialog").getByTitle(color, { exact: true }).click();
     await page.getByRole("button", { name: "Create subteam" }).click();
     await expect(page.getByText(`Created ${name}`)).toBeVisible();
@@ -33,7 +33,7 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await login(page, "exec");
   await page.goto("/projects");
   await page.getByRole("button", { name: "New project" }).click();
-  await page.getByLabel("Name").fill("Swerve drivetrain");
+  await page.getByLabel("Name", { exact: true }).fill("Swerve drivetrain");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByText("Project created")).toBeVisible();
 
@@ -291,6 +291,14 @@ test("mentor promotes a member, and deleting a subteam needs its exact name", as
   await expect(page.getByText("member is now Executive")).toBeVisible();
   await page.getByLabel("Role for member").selectOption("member");
   await expect(page.getByText("member is now Member")).toBeVisible();
+  await page.getByRole("button", { name: "Rename member" }).click();
+  await page.getByLabel("New name for member").fill("Sam Rivera");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Renamed to Sam Rivera")).toBeVisible();
+  await page.getByRole("button", { name: "Rename Sam Rivera" }).click();
+  await page.getByLabel("New name for Sam Rivera").fill("member");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Renamed to member")).toBeVisible();
 
   await page.getByRole("button", { name: "Delete Mechanical" }).click();
   const confirm = page.getByRole("button", { name: "Delete subteam" });

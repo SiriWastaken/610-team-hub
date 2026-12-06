@@ -51,6 +51,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
 export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) {
   const { me, subteams } = useWorkspace();
   const isMentor = useCan("user:manage");
+  const canAdmin = useCan("invitation:manage");
   const pathname = usePathname();
   const { open, setOpen, setPaletteOpen } = useNavState();
   const router = useRouter();
@@ -125,7 +126,7 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
             )}
           </div>
 
-          {isMentor && (
+          {canAdmin && (
             <div className="flex flex-col gap-px">
               <NavLink href="/admin" active={isActive("/admin")}>
                 <Shield />

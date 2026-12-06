@@ -79,7 +79,7 @@ export const getJournalEntry = cache(async (_actor: Actor, id: string) => {
 });
 
 export async function listInvitations(actor: Actor) {
-  assertCan(actor.role, "invitation:manage");
+  assertCan(actor.role, "invitation:manage", actor.admin);
   const snap = await col("invitations").orderBy("createdAt", "desc").get();
   return snap.docs.map(toInvitation);
 }

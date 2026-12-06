@@ -24,13 +24,14 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 | --- | --- |
 | `comment:write`, `task:create`, `task:join` | member |
 | `task:write`, `project:write`, `event:write`, `journal:write`, `discord:send` | executive |
-| `subteam:manage`, `subteam:delete`, `user:manage`, `invitation:manage`, `audit:read`, `comment:moderate` | mentor |
+| `subteam:manage`, `subteam:delete`, `user:manage`, `user:rename`, `invitation:manage`, `audit:read`, `comment:moderate` | mentor (admins also get `user:rename` and `invitation:manage`) |
 
 "Write" includes delete. Members can add cards and put themselves on a card (`joinTask`), and may assign only themselves when creating one; changing other fields or taking anyone off a card needs `task:write`. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
 
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role or disable themselves.
-- Roles only come from mentors (role changes, invitations) or the `grant-mentor` script run with Admin credentials.
+- Roles only come from mentors (role changes, invitations), admins (invitations only), or the `grant-role` script run with Admin credentials.
+- Admins are the emails in the server-only `ADMIN_EMAILS` variable. They get `invitation:manage` and `user:rename` on top of their role (`ADMIN_EXTRAS` in `src/lib/permissions.ts`), nothing else. Because they can invite a mentor, anyone who controls the server environment can effectively make mentors; keep that list short.
 - Because nobody can demote or disable themselves, the team always keeps at least one active mentor.
 
 All writes are validated with zod schemas (`src/lib/validation.ts`). Destructive and administrative actions (task and project deletion, subteam changes, role, user and invitation changes, Discord sends) are recorded in `auditLogs` in the same batch. Routine edits are not.

@@ -92,11 +92,12 @@ export type SubteamInput = z.infer<typeof subteamInput>;
 
 export const invitationInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address")),
-  role: z.enum(["member", "executive"]),
+  role: z.enum(ROLES),
 });
 export type InvitationInput = z.infer<typeof invitationInput>;
 
 export const roleChangeInput = z.object({ uid: id, role: z.enum(ROLES) });
+export const renameInput = z.object({ uid: id, displayName: z.string().trim().min(1, "Enter a name").max(80, "Use 80 characters or fewer") });
 
 export class ValidationError extends Error {
   constructor(

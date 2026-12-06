@@ -5,7 +5,7 @@ import type { Project, Role, Subteam, Task, UserProfile } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 
 export interface Workspace {
-  me: Pick<UserProfile, "uid" | "displayName" | "email" | "photoURL" | "role">;
+  me: Pick<UserProfile, "uid" | "displayName" | "email" | "photoURL" | "role"> & { admin: boolean };
   subteams: Subteam[];
   projects: Project[];
   users: Pick<UserProfile, "uid" | "displayName" | "photoURL" | "role" | "disabled">[];
@@ -48,5 +48,6 @@ export function useWorkspace() {
 
 /** UI hint only. The server enforces the same rule on every action. */
 export function useCan(permission: Permission): boolean {
-  return can(useWorkspace().me.role as Role, permission);
+  const { me } = useWorkspace();
+  return can(me.role as Role, permission, me.admin);
 }

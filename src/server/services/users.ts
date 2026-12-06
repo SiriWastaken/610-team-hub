@@ -1,7 +1,8 @@
 import "server-only";
 import type { Actor, Invitation, UserProfile } from "@/lib/domain";
 import { assertCan } from "@/lib/permissions";
-import { invitationInput, parse, roleChangeInput } from "@/lib/validation";
+import { invitationInput, parse, renameInput, roleChangeInput } from "@/lib/validation";
+import { isAdminEmail } from "../admins";
 import { col, toInvitation, toUser } from "../collections";
 import { adminAuth, db } from "../firebase-admin";
 import { audit, ConflictError, NotFoundError, now } from "./common";
@@ -19,7 +20,7 @@ export const SCHOOL_DOMAIN = "crescentschool.org";
 
 /**
  * Runs on every sign-in. Existing users get their last-login time updated. A first-time user is admitted
- * with the invited role if a mentor invited their email, or as a member if it is a school account.
+ * with the invited role if a mentor invited their email, or as a member if it is a school account or listed in ADMIN_EMAILS.
  * Returns null when the person has no access.
  */
 export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfile | null> {
@@ -37,7 +38,7 @@ export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfi
     const inviteRef = col("invitations").doc(email);
     const invite = await tx.get(inviteRef);
     const invited = invite.exists && !invite.get("acceptedAt");
-    if (!invited && !email.endsWith(`@${SCHOOL_DOMAIN}`)) return false;
+    if (!invited && !email.endsWith(`@${SCHOOL_DOMAIN}`) && !isAdminEmail(email)) return false;
     tx.create(userRef, {
       email,
       displayName: identity.name || email.split("@")[0],
@@ -86,8 +87,20 @@ export async function setUserDisabled(actor: Actor, uid: string, disabled: boole
   }
 }
 
+export async function renameUser(actor: Actor, raw: unknown): Promise<void> {
+  assertCan(actor.role, "user:rename", actor.admin);
+  const { uid, displayName } = parse(renameInput, raw);
+  const ref = col("users").doc(uid);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("User");
+    tx.update(ref, { displayName });
+    audit(tx, actor, "user.rename", "user", uid, `Renamed ${snap.get("displayName")} to ${displayName}`);
+  });
+}
+
 export async function createInvitation(actor: Actor, raw: unknown): Promise<Invitation> {
-  assertCan(actor.role, "invitation:manage");
+  assertCan(actor.role, "invitation:manage", actor.admin);
   const { email, role } = parse(invitationInput, raw);
   const existingUser = await col("users").where("email", "==", email).limit(1).get();
   if (!existingUser.empty) throw new ConflictError("That person already has an account. Change their role instead.");
@@ -102,7 +115,7 @@ export async function createInvitation(actor: Actor, raw: unknown): Promise<Invi
 }
 
 export async function revokeInvitation(actor: Actor, email: string): Promise<void> {
-  assertCan(actor.role, "invitation:manage");
+  assertCan(actor.role, "invitation:manage", actor.admin);
   const ref = col("invitations").doc(email.toLowerCase());
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);

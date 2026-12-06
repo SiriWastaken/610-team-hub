@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Actor, UserProfile } from "@/lib/domain";
+import { isAdminEmail } from "./admins";
 import { col, toUser } from "./collections";
 import { adminAuth } from "./firebase-admin";
 import { resolveSignIn } from "./services/users";
@@ -32,7 +33,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     if (!snap.exists) return null;
     const profile = toUser(snap);
     if (profile.disabled) return null;
-    return { profile, actor: { uid: profile.uid, role: profile.role, displayName: profile.displayName } };
+    return { profile, actor: { uid: profile.uid, role: profile.role, displayName: profile.displayName, admin: isAdminEmail(profile.email) } };
   } catch {
     return null;
   }

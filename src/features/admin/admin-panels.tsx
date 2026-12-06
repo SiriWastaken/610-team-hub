@@ -7,11 +7,12 @@ import {
   createSubteamAction,
   deleteSubteamAction,
   inviteAction,
+  renameUserAction,
   revokeInviteAction,
   setUserDisabledAction,
   updateSubteamAction,
 } from "@/app/actions";
-import { useWorkspace } from "@/components/shell/workspace";
+import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
@@ -49,6 +50,8 @@ function useRun() {
 export function MembersPanel({ users }: { users: UserProfile[] }) {
   const { me } = useWorkspace();
   const { pending, run } = useRun();
+  const canManage = useCan("user:manage");
+  const [renaming, setRenaming] = useState<string | null>(null);
   return (
     <section id="members">
       <SectionHeading>Members</SectionHeading>
@@ -57,16 +60,51 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
           <li key={u.uid} className={cn("flex flex-wrap items-center gap-3 border-b border-line px-3 py-2 last:border-b-0", u.disabled && "opacity-60")}>
             <Avatar name={u.displayName} photoURL={u.photoURL} size={24} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">
-                {u.displayName}
-                {u.uid === me.uid && <span className="ml-1.5 font-normal text-fg-3">(you)</span>}
-              </p>
+              {renaming === u.uid ? (
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const name = String(new FormData(e.currentTarget).get("name") ?? "");
+                    run(() => renameUserAction(u.uid, name), `Renamed to ${name.trim()}`, () => setRenaming(null));
+                  }}
+                >
+                  <Input
+                    autoFocus
+                    name="name"
+                    aria-label={`New name for ${u.displayName}`}
+                    defaultValue={u.displayName}
+                    maxLength={80}
+                    className="h-7 text-sm"
+                    onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setRenaming(null))}
+                  />
+                  <Button size="sm" variant="primary" type="submit" disabled={pending}>
+                    Save
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRenaming(null)}>
+                    Cancel
+                  </Button>
+                </form>
+              ) : (
+                <p className="flex items-center gap-1 truncate text-sm font-medium">
+                  {u.displayName}
+                  {u.uid === me.uid && <span className="font-normal text-fg-3">(you)</span>}
+                  <button
+                    type="button"
+                    aria-label={`Rename ${u.displayName}`}
+                    onClick={() => setRenaming(u.uid)}
+                    className="grid size-6 place-items-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                </p>
+              )}
               <p className="truncate text-xs text-fg-3">
                 {u.email}
                 {u.lastLoginAt ? `, last signed in ${formatTimestamp(u.lastLoginAt)}` : ""}
               </p>
             </div>
-            {u.uid === me.uid ? (
+            {u.uid === me.uid || !canManage ? (
               <span className="text-sm text-fg-2">{ROLE_LABELS[u.role]}</span>
             ) : (
               <>
@@ -103,7 +141,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
 export function InvitationsPanel({ invitations }: { invitations: Invitation[] }) {
   const { pending, run } = useRun();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"member" | "executive">("member");
+  const [role, setRole] = useState<Role>("member");
   const pendingInvites = invitations.filter((i) => !i.acceptedAt);
 
   function submit(e: FormEvent) {
@@ -122,9 +160,10 @@ export function InvitationsPanel({ invitations }: { invitations: Invitation[] })
           <Input id="inv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="student@example.com" />
         </Field>
         <Field label="Role" htmlFor="inv-role">
-          <Select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as "member" | "executive")} className="w-32">
+          <Select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className="w-32">
             <option value="member">Member</option>
             <option value="executive">Executive</option>
+            <option value="mentor">Mentor</option>
           </Select>
         </Field>
         <Button type="submit" variant="primary" disabled={pending || !email}>

@@ -22,10 +22,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <WorkspaceProvider
       value={{
-        me: { uid: profile.uid, displayName: profile.displayName, email: profile.email, photoURL: profile.photoURL, role: profile.role },
+        me: { uid: profile.uid, displayName: profile.displayName, email: profile.email, photoURL: profile.photoURL, role: profile.role, admin: actor.admin ?? false },
         subteams,
         projects,
-        // Only what pickers and labels need; emails stay on the server except on the mentor-only Admin page.
+        // Only what pickers and labels need; emails stay on the server except on the Admin page.
         users: users.map(({ uid, displayName, photoURL, role, disabled }) => ({ uid, displayName, photoURL, role, disabled })),
         tasks,
         today: todayIn(),

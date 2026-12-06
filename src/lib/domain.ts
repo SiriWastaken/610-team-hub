@@ -173,6 +173,8 @@ export interface Actor {
   uid: string;
   role: Role;
   displayName: string;
+  /** Listed in ADMIN_EMAILS. Adds a few permissions; see permissions.ts. */
+  admin?: boolean;
 }
 
 export type ActionResult<T = null> =
