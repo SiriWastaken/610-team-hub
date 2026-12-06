@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   Invitation,
   JournalEntry,
+  Mention,
   Project,
   Subteam,
   Task,
@@ -22,6 +23,7 @@ export const COLLECTIONS = {
   journal: "journal",
   invitations: "invitations",
   auditLogs: "auditLogs",
+  notifications: "notifications",
   settings: "settings",
 } as const;
 
@@ -162,6 +164,11 @@ export function toInvitation(s: Snap): Invitation {
     createdAt: ms(d.createdAt),
     acceptedAt: msOrNull(d.acceptedAt),
   };
+}
+
+export function toMention(s: Snap): Mention {
+  const d = s.data() ?? {};
+  return { id: s.id, entryId: str(d.entryId), entryTitle: str(d.entryTitle), byName: str(d.byName), createdAt: ms(d.createdAt) };
 }
 
 export function toAudit(s: Snap): AuditLogEntry {

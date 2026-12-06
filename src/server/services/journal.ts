@@ -1,9 +1,10 @@
 import "server-only";
 import type { Actor, JournalEntry } from "@/lib/domain";
+import { mentionedUsers } from "@/lib/mentions";
 import { mergeField, mergeText } from "@/lib/merge";
 import { assertCan, canSee, ForbiddenError } from "@/lib/permissions";
 import { journalInput, journalUpdate, parse } from "@/lib/validation";
-import { col, toJournal } from "../collections";
+import { col, toJournal, toUser } from "../collections";
 import { db } from "../firebase-admin";
 import { NotFoundError, now } from "./common";
 
@@ -39,15 +40,23 @@ export async function updateJournalEntry(actor: Actor, entryId: string, raw: unk
     const from = base ?? theirs;
     const visibleTo = mergeField(from.visibleTo, mine.visibleTo, theirs.visibleTo);
     assertCanRestrict(actor, visibleTo);
+    const title = mergeField(from.title, mine.title, theirs.title);
+    const body = mergeText(from.body, mine.body, theirs.body);
+    // Newly @mentioned people who can read the entry get told about it.
+    const before = new Set(mentionedUsers(theirs.body));
+    const added = mentionedUsers(body).filter((uid) => !before.has(uid) && uid !== actor.uid);
+    const people = added.length ? (await tx.getAll(...added.map((uid) => col("users").doc(uid)))).filter((s) => s.exists).map(toUser) : [];
     tx.update(ref, {
       date: mergeField(from.date, mine.date, theirs.date),
-      title: mergeField(from.title, mine.title, theirs.title),
+      title,
       folder: mergeField(from.folder, mine.folder, theirs.folder),
       visibleTo,
-      body: mergeText(from.body, mine.body, theirs.body),
+      body,
       updatedBy: actor.uid,
       updatedAt: now(),
     });
+    for (const p of people.filter((p) => !p.disabled && canSee(p.role, visibleTo)))
+      tx.create(col("notifications").doc(), { uid: p.uid, entryId, entryTitle: title, byName: actor.displayName, read: false, createdAt: now() });
   });
   const { date, title, body, folder, visibleTo, updatedAt } = toJournal(await ref.get());
   return { date, title, body, folder, visibleTo, updatedAt };

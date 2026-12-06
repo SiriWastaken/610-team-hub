@@ -68,6 +68,9 @@ Edits save only the fields that changed, inside a transaction, and the merged ta
 ### `journal/{id}`
 `date`, `title`, `body` (Markdown), `folder` ("" when none, at most 60 characters), `visibleTo` (`member` for everyone, `executive` for executives and mentors, `mentor` for mentors only; missing means everyone), `authorId`, `updatedBy`. Entries above a person's role are left out of every query and rejected by the rules. Saves merge with other people's edits on the server, line by line.
 
+### `notifications/{id}`
+An @mention of a person in a journal entry. `uid` (who was mentioned), `entryId`, `entryTitle`, `byName`, `read`, `createdAt`. Written by the server in the same transaction as the journal save, only for people newly mentioned who can read the entry and are not the writer. Opening the entry marks them read. Readable by the mentioned person only.
+
 ### `auditLogs/{id}`
 Written in the same batch as the change it records, for destructive and administrative actions: task and project deletion, subteam changes, role, user and invitation changes, and Discord sends. `action` (for example `task.delete`, `user.role`), `actorId`, `actorName`, `targetType`, `targetId`, `summary`, `createdAt`. Readable by mentors only.
 
@@ -76,4 +79,4 @@ Created by the seed script. Reserved for team-wide settings.
 
 ## Rules
 
-`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events` and `settings`, and the `journal` entries shared with their role; comments have no client access at all, they are read through the server; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.
+`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events` and `settings`, and the `journal` entries shared with their role; comments have no client access at all, they are read through the server; each person can read their own `notifications`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.

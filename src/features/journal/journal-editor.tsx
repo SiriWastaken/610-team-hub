@@ -4,7 +4,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { deleteJournalAction, updateJournalAction } from "@/app/actions";
+import { deleteJournalAction, markMentionsReadAction, updateJournalAction } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTimestamp } from "@/lib/dates";
@@ -69,6 +69,12 @@ export function JournalEditor({
     setDoc(next);
     setFolder(next.folder);
   }, []);
+
+  // Opening an entry clears the reader's mentions in it.
+  const mentioned = ws.mentions.some((m) => m.entryId === entry.id);
+  useEffect(() => {
+    if (mentioned) void markMentionsReadAction(entry.id);
+  }, [mentioned, entry.id]);
 
   const markSaved = (at: number) => {
     savedAtRef.current = at;

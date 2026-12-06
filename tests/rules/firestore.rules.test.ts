@@ -31,6 +31,7 @@ beforeEach(async () => {
     await setDoc(doc(fs, "invitations/a@b.test"), { role: "member" });
     await setDoc(doc(fs, "auditLogs/l1"), { action: "x" });
     await setDoc(doc(fs, "journal/open"), { title: "Kickoff" });
+    await setDoc(doc(fs, "notifications/n1"), { uid: "member", entryId: "open" });
     await setDoc(doc(fs, "journal/execs"), { title: "Budget", visibleTo: "executive" });
     await setDoc(doc(fs, "journal/mentors"), { title: "Reviews", visibleTo: "mentor" });
   });
@@ -61,6 +62,10 @@ describe("reads", () => {
     await assertFails(getDoc(doc(as("exec"), "journal/mentors")));
     await assertSucceeds(getDoc(doc(as("mentor"), "journal/mentors")));
     await assertFails(getDoc(doc(as("gone"), "journal/open")));
+  });
+  it("mentions are readable only by the person mentioned", async () => {
+    await assertSucceeds(getDoc(doc(as("member"), "notifications/n1")));
+    await assertFails(getDoc(doc(as("mentor"), "notifications/n1")));
   });
   it("unknown collections are closed", async () => {
     await assertFails(getDoc(doc(as("mentor"), "secrets/x")));

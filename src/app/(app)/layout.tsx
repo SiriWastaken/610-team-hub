@@ -5,16 +5,17 @@ import { LiveUpdates } from "@/components/shell/live-updates";
 import { WorkspaceProvider } from "@/components/shell/workspace";
 import { TaskDialogProvider } from "@/features/tasks/task-dialog";
 import { todayIn } from "@/lib/dates";
-import { listAllTasks, listProjects, listSubteams, listUsers } from "@/server/queries";
+import { listAllTasks, listMentions, listProjects, listSubteams, listUsers } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { profile, actor } = await requireUser();
-  const [subteams, projects, users, tasks] = await Promise.all([
+  const [subteams, projects, users, tasks, mentions] = await Promise.all([
     listSubteams(actor),
     listProjects(actor),
     listUsers(actor),
     listAllTasks(actor),
+    listMentions(actor),
   ]);
   const openCounts: Record<string, number> = {};
   for (const t of tasks) if (t.status !== "completed") openCounts[t.subteamId] = (openCounts[t.subteamId] ?? 0) + 1;
@@ -28,6 +29,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         // Only what pickers and labels need; emails stay on the server except on the Admin page.
         users: users.map(({ uid, displayName, photoURL, role, disabled }) => ({ uid, displayName, photoURL, role, disabled })),
         tasks,
+        mentions,
         today: todayIn(),
       }}
     >

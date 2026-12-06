@@ -41,6 +41,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Mentions are private to the person mentioned.
+    match /notifications/{id} {
+      allow read: if isActiveUser() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /invitations/{email} {
       allow read: if isMentor();
       allow write: if false;

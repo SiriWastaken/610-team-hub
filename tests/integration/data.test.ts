@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/domain";
 import { ForbiddenError } from "@/lib/permissions";
 import { db } from "@/server/firebase-admin";
-import { listEvents, listJournalEntries, getJournalEntry } from "@/server/queries";
+import { listEvents, listJournalEntries, listMentions, getJournalEntry } from "@/server/queries";
 import { sendSubteamSummary, DiscordError } from "@/server/services/discord";
 import { createEvent } from "@/server/services/events";
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
+import { markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject } from "@/server/services/projects";
 import { createTask } from "@/server/services/tasks";
 import { makeSubteam, makeUser, resetEmulators } from "./helpers";
@@ -46,6 +47,31 @@ describe("journal persistence", () => {
     // No one can hide an entry from themselves.
     await expect(createJournalEntry(exec, { date: "2027-01-10", visibleTo: "mentor" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(deleteJournalEntry(member, e.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("journal mentions", () => {
+  it("tell people newly mentioned who can read the entry, once, until they open it", async () => {
+    const mentor = await makeUser("mentor");
+    const at = (u: Actor) => `[@ id="user:${u.uid}" label="${u.displayName}"]`;
+    const e = await createJournalEntry(exec, { date: "2027-01-10", title: "Pit plan" });
+    const base = { date: "2027-01-10", title: "Pit plan", body: "" };
+    await updateJournalEntry(exec, e.id, { ...base, body: `Ask ${at(member)} and ${at(mentor)} and ${at(exec)}`, base });
+    expect(await listMentions(member)).toMatchObject([{ entryId: e.id, entryTitle: "Pit plan", byName: exec.displayName }]);
+    expect(await listMentions(mentor)).toHaveLength(1);
+    expect(await listMentions(exec)).toHaveLength(0);
+    // Saving again does not mention them again.
+    const now = { ...base, body: `Ask ${at(member)} and ${at(mentor)} and ${at(exec)}` };
+    await updateJournalEntry(exec, e.id, { ...now, body: now.body + " today", base: now });
+    expect(await listMentions(member)).toHaveLength(1);
+    await markMentionsRead(member, e.id);
+    expect(await listMentions(member)).toHaveLength(0);
+    expect(await listMentions(mentor)).toHaveLength(1);
+    // People who cannot read the entry are not told about it.
+    const hidden = await createJournalEntry(exec, { date: "2027-01-10", title: "Budget", visibleTo: "executive" });
+    const hbase = { date: "2027-01-10", title: "Budget", body: "", visibleTo: "executive" as const };
+    await updateJournalEntry(exec, hidden.id, { ...hbase, body: `Ask ${at(member)}`, base: hbase });
+    expect(await listMentions(member)).toHaveLength(0);
   });
 });
 

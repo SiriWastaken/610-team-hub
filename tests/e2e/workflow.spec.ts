@@ -273,7 +273,7 @@ test("two people writing in one journal entry both keep their words, live", asyn
   await mentor.close();
 });
 
-test("journal mentions link tasks and people, and notes turn into tasks", async ({ page }) => {
+test("journal mentions link tasks and people, and notes turn into tasks", async ({ page, browser }) => {
   await login(page, "exec");
   await page.goto("/journal");
   const entry = page.getByLabel("Entry", { exact: true });
@@ -303,6 +303,22 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   await entry.locator(".mention", { hasText: "Tune swerve module PID" }).click();
   await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Tune swerve module PID");
   await page.keyboard.press("Escape");
+
+  // @ a person: they see it under Mentions, live, until they open the entry.
+  const member = await browser.newPage();
+  await login(member, "member");
+  // Click at the start of the line, away from the mention chips, then go to its end.
+  await entry.getByRole("listitem").click({ position: { x: 4, y: 8 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Ask @memb");
+  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /member/ }).first().click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
+  const mentions = member.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /exec in Build session notes/ });
+  await expect(mentions).toBeVisible({ timeout: 10_000 });
+  await mentions.click();
+  await expect(member.getByRole("heading", { name: "Build session notes" })).toBeVisible();
+  await expect(mentions).toHaveCount(0, { timeout: 10_000 });
+  await member.close();
 });
 
 test("journal entries go in folders and can be kept to executives and mentors", async ({ page, browser }) => {

@@ -3,6 +3,7 @@ import { isDateString } from "./dates";
 import { EVENT_TYPES, ROLES, SUBTEAM_COLORS, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
 
 const id = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
+export const idInput = id;
 const text = (max: number) => z.string().trim().max(max);
 const required = (label: string, max: number) => z.string().trim().min(1, `${label} is required`).max(max);
 const dateString = z.string().refine(isDateString, "Use a valid date");

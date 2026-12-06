@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mentionedUsers } from "@/lib/mentions";
 import { mergeField, mergeText, shiftCaret } from "@/lib/merge";
 
 const base = ["Intake", "Shooter", "Climber", "Notes"].join("\n");
@@ -46,3 +47,10 @@ describe("mergeField and shiftCaret", () => {
   });
 });
 
+
+describe("mentionedUsers", () => {
+  it("finds each person once and ignores task mentions", () => {
+    const md = 'Ask [@ id="user:u1" label="Sam"] and [@ id="task:t1" label="Bumpers"], then [@ id="user:u1" label="Sam"] again with [@ id="user:u2" label="Ana"].';
+    expect(mentionedUsers(md)).toEqual(["u1", "u2"]);
+  });
+});

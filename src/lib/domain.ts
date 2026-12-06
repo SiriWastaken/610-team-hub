@@ -159,6 +159,15 @@ export interface JournalEntry {
   updatedAt: number;
 }
 
+/** Someone @mentioned this person in a journal entry. */
+export interface Mention {
+  id: string;
+  entryId: string;
+  entryTitle: string;
+  byName: string;
+  createdAt: number;
+}
+
 export interface Invitation {
   email: string;
   role: Role;

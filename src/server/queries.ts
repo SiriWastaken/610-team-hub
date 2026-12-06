@@ -9,6 +9,7 @@ import {
   toEvent,
   toInvitation,
   toJournal,
+  toMention,
   toProject,
   toSubteam,
   toTask,
@@ -78,6 +79,13 @@ export const getJournalEntry = cache(async (actor: Actor, id: string) => {
   const snap = await col("journal").doc(id).get();
   const entry = snap.exists ? toJournal(snap) : null;
   return entry && canSee(actor.role, entry.visibleTo, actor.admin) ? entry : null;
+});
+
+/** This person's unread mentions, newest first. */
+export const listMentions = cache(async (actor: Actor) => {
+  // ponytail: filtered and sorted here to avoid a composite index; fine while unread counts stay small.
+  const snap = await col("notifications").where("uid", "==", actor.uid).where("read", "==", false).limit(50).get();
+  return snap.docs.map(toMention).sort((a, b) => b.createdAt - a.createdAt);
 });
 
 export async function listInvitations(actor: Actor) {
