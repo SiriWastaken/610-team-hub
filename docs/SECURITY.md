@@ -6,7 +6,9 @@
 2. It sends the fresh ID token to `POST /api/auth/session` (same-origin check).
 3. The server verifies the token, rejects it if the sign-in is more than 5 minutes old, and calls `resolveSignIn`:
    - an existing, non-disabled user is let in;
-   - otherwise there must be an invitation for that email **and** Google must report the email as verified; the profile is created with the invited role;
+   - otherwise Google must report the email as verified, and then:
+     - an open invitation for that email creates the profile with the invited role (this is how mentors without a school account get in);
+     - a `@crescentschool.org` address with no invitation joins as a member (`SCHOOL_DOMAIN` in `src/server/services/users.ts`; subdomains and lookalikes do not count);
    - anyone else is refused.
 4. The server sets an httpOnly, `SameSite=Lax`, 5-day `__session` cookie (`Secure` in production) from `createSessionCookie`.
 
@@ -20,11 +22,11 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 
 | Permission | Minimum role |
 | --- | --- |
-| `comment:write` | member |
+| `comment:write`, `task:create`, `task:join` | member |
 | `task:write`, `project:write`, `event:write`, `journal:write`, `discord:send` | executive |
 | `subteam:manage`, `subteam:delete`, `user:manage`, `invitation:manage`, `audit:read`, `comment:moderate` | mentor |
 
-"Write" includes delete. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
+"Write" includes delete. Members can add cards and put themselves on a card (`joinTask`), and may assign only themselves when creating one; changing other fields or taking anyone off a card needs `task:write`. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
 
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role or disable themselves.

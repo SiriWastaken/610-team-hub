@@ -8,7 +8,7 @@ import { Field, Input } from "@/components/ui/field";
 import { clientAuth } from "@/lib/firebase-client";
 
 const MESSAGES: Record<string, string> = {
-  "no-access": "This Google account has not been invited to Team Hub. Ask a mentor to invite your email address.",
+  "no-access": "Use your crescentschool.org Google account. Other accounts need an invitation from a mentor.",
   stale: "That sign-in took too long. Try again.",
   "invalid-token": "Google sign-in could not be verified. Try again.",
 };

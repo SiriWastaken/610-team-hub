@@ -48,7 +48,7 @@ test("Google sign-in admits an invited account with the invited role", async ({ 
 
 test("Google sign-in refuses an account that was not invited", async ({ page, context }) => {
   await googleSignIn(page, context, "stranger@example.test", "Stranger");
-  await expect(page.getByRole("alert").filter({ hasText: "has not been invited" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "need an invitation from a mentor" })).toBeVisible();
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
 });

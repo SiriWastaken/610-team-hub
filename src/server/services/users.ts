@@ -14,9 +14,12 @@ export interface SignInIdentity {
   picture: string | undefined;
 }
 
+/** School Google accounts join on their own as members. Anyone else needs a mentor's invitation. */
+export const SCHOOL_DOMAIN = "crescentschool.org";
+
 /**
  * Runs on every sign-in. Existing users get their last-login time updated. A first-time user is admitted
- * only if a mentor invited their email, and then receives exactly the invited role.
+ * with the invited role if a mentor invited their email, or as a member if it is a school account.
  * Returns null when the person has no access.
  */
 export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfile | null> {
@@ -29,21 +32,22 @@ export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfi
       tx.update(userRef, { lastLoginAt: now(), ...(identity.picture ? { photoURL: identity.picture } : {}) });
       return true;
     }
-    // Invitations are keyed by email, so only a provider-verified address may claim one.
+    // Both paths trust the email, so only a provider-verified address counts.
     if (!email || !identity.emailVerified) return false;
     const inviteRef = col("invitations").doc(email);
     const invite = await tx.get(inviteRef);
-    if (!invite.exists || invite.get("acceptedAt")) return false;
+    const invited = invite.exists && !invite.get("acceptedAt");
+    if (!invited && !email.endsWith(`@${SCHOOL_DOMAIN}`)) return false;
     tx.create(userRef, {
       email,
       displayName: identity.name || email.split("@")[0],
       photoURL: identity.picture ?? null,
-      role: invite.get("role"),
+      role: invited ? invite.get("role") : "member",
       disabled: false,
       createdAt: now(),
       lastLoginAt: now(),
     });
-    tx.update(inviteRef, { acceptedAt: now(), acceptedBy: identity.uid });
+    if (invited) tx.update(inviteRef, { acceptedAt: now(), acceptedBy: identity.uid });
     return true;
   });
   return admitted ? toUser(await userRef.get()) : null;

@@ -50,6 +50,25 @@ describe("sign-in and sessions", () => {
     expect(await createSession(await emulatorIdToken("student@example.test", false))).toEqual({ ok: false, reason: "no-access" });
   });
 
+  it("admits verified school accounts as members without an invitation, and nothing that only looks like one", async () => {
+    const result = await createSession(await emulatorIdToken("new.student@crescentschool.org"));
+    expect(result.ok).toBe(true);
+    const uid = (await adminAuth().getUserByEmail("new.student@crescentschool.org")).uid;
+    expect((await db().doc(`users/${uid}`).get()).get("role")).toBe("member");
+    for (const email of ["kid@notcrescentschool.org", "kid@crescentschool.org.evil.test", "kid@mail.crescentschool.org"]) {
+      expect(await createSession(await emulatorIdToken(email))).toEqual({ ok: false, reason: "no-access" });
+    }
+    expect(await createSession(await emulatorIdToken("unverified@crescentschool.org", false))).toEqual({ ok: false, reason: "no-access" });
+  });
+
+  it("an invitation still sets the role for a school account", async () => {
+    const mentor = await makeUser("mentor");
+    await createInvitation(mentor, { email: "captain@crescentschool.org", role: "executive" });
+    await createSession(await emulatorIdToken("captain@crescentschool.org"));
+    const uid = (await adminAuth().getUserByEmail("captain@crescentschool.org")).uid;
+    expect((await db().doc(`users/${uid}`).get()).get("role")).toBe("executive");
+  });
+
   it("rejects forged tokens", async () => {
     await expect(createSession("not-a-token")).rejects.toThrow();
   });
