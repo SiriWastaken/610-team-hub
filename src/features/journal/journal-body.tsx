@@ -1,6 +1,5 @@
 "use client";
 
-import { MarkdownManager } from "@tiptap/markdown";
 import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
@@ -13,10 +12,6 @@ import { canSee } from "@/lib/permissions";
 import type { Role } from "@/lib/domain";
 import { renderMentionMenu, type MentionItem } from "./mention-menu";
 import { journalExtensions } from "./schema";
-
-const manager = new MarkdownManager({ extensions: journalExtensions() });
-/** Markdown as the editor would write it, so opening an entry never counts as an edit. */
-export const normalizeMarkdown = (md: string) => (md.trim() ? manager.serialize(manager.parse(md)) : "");
 
 const mention = (kind: "user" | "task", id: string, label: string) => [
   // Labels are stored inside a quoted attribute, so straight double quotes are swapped out.

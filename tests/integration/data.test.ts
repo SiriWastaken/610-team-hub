@@ -50,6 +50,16 @@ describe("journal persistence", () => {
   });
 });
 
+describe("old journal entries", () => {
+  it("are not duplicated when first edited in the new editor, though written another way", async () => {
+    const e = await createJournalEntry(exec, { date: "2027-01-10", title: "Parts" });
+    await db().collection("journal").doc(e.id).update({ body: "* Intake\n* Shooter" });
+    const base = { date: "2027-01-10", title: "Parts", body: "- Intake\n- Shooter" };
+    const r = await updateJournalEntry(exec, e.id, { ...base, body: "- Intake: rollers\n- Shooter", base });
+    expect(r.body).toBe("- Intake: rollers\n- Shooter");
+  });
+});
+
 describe("journal mentions", () => {
   it("tell people newly mentioned who can read the entry, once, until they open it", async () => {
     const mentor = await makeUser("mentor");

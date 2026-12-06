@@ -1,4 +1,5 @@
 import type { AnyExtension } from "@tiptap/core";
+import { MarkdownManager } from "@tiptap/markdown";
 import { Mention } from "@tiptap/extension-mention";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
@@ -18,3 +19,14 @@ export const journalExtensions = (mention: Parameters<typeof Mention.configure>[
   TableCell,
   Mention.configure({ deleteTriggerWithBackspace: true, ...mention }),
 ];
+
+let manager: MarkdownManager | null = null;
+/**
+ * Markdown as the editor writes it. The client compares against this so opening an entry is not an edit,
+ * and the server merges against it so old entries written another way (`* item`) do not look changed.
+ */
+export function normalizeMarkdown(md: string): string {
+  if (!md.trim()) return "";
+  manager ??= new MarkdownManager({ extensions: journalExtensions() });
+  return manager.serialize(manager.parse(md));
+}

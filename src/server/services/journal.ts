@@ -1,5 +1,6 @@
 import "server-only";
 import type { Actor, JournalEntry } from "@/lib/domain";
+import { normalizeMarkdown } from "@/features/journal/schema";
 import { mentionedUsers } from "@/lib/mentions";
 import { mergeField, mergeText } from "@/lib/merge";
 import { assertCan, canSee, ForbiddenError } from "@/lib/permissions";
@@ -35,13 +36,14 @@ export async function updateJournalEntry(actor: Actor, entryId: string, raw: unk
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Journal entry");
-    const theirs = toJournal(snap);
+    const stored = toJournal(snap);
+    const theirs = { ...stored, body: normalizeMarkdown(stored.body) };
     if (!canSee(actor.role, theirs.visibleTo, actor.admin)) throw new NotFoundError("Journal entry");
     const from = base ?? theirs;
     const visibleTo = mergeField(from.visibleTo, mine.visibleTo, theirs.visibleTo);
     assertCanRestrict(actor, visibleTo);
     const title = mergeField(from.title, mine.title, theirs.title);
-    const body = mergeText(from.body, mine.body, theirs.body);
+    const body = mergeText(normalizeMarkdown(from.body), normalizeMarkdown(mine.body), theirs.body);
     // Newly @mentioned people who can read the entry get told about it.
     const before = new Set(mentionedUsers(theirs.body));
     const added = mentionedUsers(body).filter((uid) => !before.has(uid) && uid !== actor.uid);

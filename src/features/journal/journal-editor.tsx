@@ -12,7 +12,8 @@ import { ROLES, VISIBILITY_LABELS, type JournalEntry, type Role } from "@/lib/do
 import { canSee } from "@/lib/permissions";
 import { useWorkspace } from "@/components/shell/workspace";
 import { mergeField, mergeText } from "@/lib/merge";
-import { JournalBody, normalizeMarkdown } from "./journal-body";
+import { JournalBody } from "./journal-body";
+import { normalizeMarkdown } from "./schema";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
 type Doc = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo">;
