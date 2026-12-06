@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { Avatar, StatusIcon, SubteamDot } from "@/components/ui/icons";
+import { Avatar, SubteamDot } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { checkOff } from "@/lib/board";
 import { drivePickerEnabled, pickDriveFiles, preloadDrivePicker } from "./drive-picker";
@@ -699,8 +699,8 @@ function Comments({ task }: { task: Task }) {
     <section>
       <SectionTitle icon={<MessageSquare />}>Comments</SectionTitle>
       <div className="flex gap-2.5">
-        <Avatar name={ws.me.displayName} photoURL={ws.me.photoURL} size={28} />
-        <div className="flex flex-1 flex-col gap-2">
+        <span className="mt-1 shrink-0"><Avatar name={ws.me.displayName} photoURL={ws.me.photoURL} size={28} /></span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Textarea
             aria-label="Write a comment"
             placeholder="Write a comment"
@@ -791,10 +791,15 @@ function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolea
     const t = ws.lookup.task(id);
     return (
       <li key={id} className="group/dep flex h-8 items-center gap-2 rounded-md px-1.5 text-sm hover:bg-hover">
-        {t && <StatusIcon status={t.status} />}
-        <button type="button" onClick={() => t && openTask(t.id)} className="min-w-0 flex-1 truncate text-left" disabled={!t}>
+        <SubteamDot color={(t && ws.lookup.subteam(t.subteamId)?.color) || "slate"} />
+        <button type="button" onClick={() => t && openTask(t.id)} className="min-w-0 flex-1 truncate text-left hover:underline" disabled={!t}>
           {t?.title ?? "Deleted task"}
         </button>
+        {t && t.status !== "not_started" && (
+          <span className={cn("shrink-0 text-xs", t.status === "completed" ? "text-accent-text" : t.status === "blocked" ? "text-danger" : "text-fg-3")}>
+            {STATUS_LABELS[t.status]}
+          </span>
+        )}
         {t?.dueDate && <span className="tabular shrink-0 text-xs text-fg-3">{formatDate(t.dueDate)}</span>}
         {remove && (
           <button type="button" aria-label={removeLabel} onClick={remove} className="shrink-0 text-fg-3 hover:text-danger">
@@ -823,22 +828,22 @@ function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolea
       </SectionTitle>
       {task.dependsOn.length > 0 && (
         <>
-          <h4 className="mb-0.5 text-xs text-fg-3">Waiting on</h4>
+          <h4 className="mb-0.5 text-xs text-fg-3">Depends on</h4>
           <ul className="mb-2 flex flex-col">
             {task.dependsOn.map((id) =>
-              row(id, canEdit ? () => onChange(task.dependsOn.filter((x) => x !== id)) : undefined, `Stop waiting on ${ws.lookup.task(id)?.title ?? "task"}`),
+              row(id, canEdit ? () => onChange(task.dependsOn.filter((x) => x !== id)) : undefined, `Stop depending on ${ws.lookup.task(id)?.title ?? "task"}`),
             )}
           </ul>
         </>
       )}
       {blocking.length > 0 && (
         <>
-          <h4 className="mb-0.5 text-xs text-fg-3">Blocking</h4>
+          <h4 className="mb-0.5 text-xs text-fg-3">Blocks</h4>
           <ul className="mb-2 flex flex-col">{blocking.map((t) => row(t.id))}</ul>
         </>
       )}
       {task.dependsOn.length === 0 && blocking.length === 0 && !adding && (
-        <p className="text-sm text-fg-3">Nothing. Add a task this one has to wait for.</p>
+        <p className="text-sm text-fg-3">Nothing yet. Add a task that has to be finished before this one.</p>
       )}
       {adding && (
         <div className="rounded-lg border border-line p-2 shadow-pop">
@@ -847,8 +852,8 @@ function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolea
             role="combobox"
             aria-expanded
             aria-controls="dep-options"
-            aria-label="Find a task to wait on"
-            placeholder="This task waits on..."
+            aria-label="Find a task this depends on"
+            placeholder="This task depends on..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

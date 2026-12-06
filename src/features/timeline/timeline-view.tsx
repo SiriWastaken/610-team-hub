@@ -312,10 +312,13 @@ function Dependencies({
         ))}
       </defs>
       {layout.map(({ from, to }) => {
+        // Several arrows into one bar arrive a few pixels apart, so each keeps its own arrowhead.
+        const into = layout.filter((l) => l.to === to);
+        const spread = (into.findIndex((l) => l.from === from) - (into.length - 1) / 2) * 5;
         const x1 = from.milestone ? from.start * dayWidth + dayWidth / 2 + 8 : (from.end + 1) * dayWidth - 1;
         const y1 = from.row * ROW + ROW / 2;
         const x2 = to.milestone ? to.start * dayWidth + dayWidth / 2 - 9 : to.start * dayWidth + 1;
-        const y2 = to.row * ROW + ROW / 2;
+        const y2 = to.row * ROW + ROW / 2 + spread;
         const down = y2 > y1 ? 1 : -1;
         const late = Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
         let d: string;

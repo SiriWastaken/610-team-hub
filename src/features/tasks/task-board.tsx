@@ -255,16 +255,6 @@ function Board({
               <StatusIcon status={status} />
               {STATUS_LABELS[status]}
               <span className="tabular text-fg-3">{column.length}</span>
-              {canCreate && (
-                <button
-                  type="button"
-                  aria-label={`Add task to top of ${STATUS_LABELS[status]}`}
-                  onClick={() => setComposer({ status, after: null })}
-                  className="ml-auto grid size-6 place-items-center rounded text-fg-3 hover:bg-active hover:text-fg"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              )}
             </h2>
             <ul className="scroll-quiet flex min-h-2 flex-col gap-1.5 overflow-y-auto px-1.5 py-0.5">{items}</ul>
             {canCreate && composerIndex === null ? (
