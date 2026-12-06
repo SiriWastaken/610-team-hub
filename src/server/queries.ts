@@ -1,0 +1,95 @@
+import "server-only";
+import { cache } from "react";
+import { addDays, todayIn } from "@/lib/dates";
+import type { Actor, DateString, Task } from "@/lib/domain";
+import { assertCan } from "@/lib/permissions";
+import {
+  col,
+  toAudit,
+  toEvent,
+  toInvitation,
+  toJournal,
+  toProject,
+  toSubteam,
+  toTask,
+  toUser,
+} from "./collections";
+
+// Every query takes the Actor so callers cannot forget to authenticate first.
+// React `cache` dedupes identical reads within one request (layout + page share them).
+
+export const listSubteams = cache(async (_actor: Actor) => {
+  const snap = await col("subteams").orderBy("order").get();
+  return snap.docs.map(toSubteam);
+});
+
+export const getSubteam = cache(async (_actor: Actor, id: string) => {
+  const snap = await col("subteams").doc(id).get();
+  return snap.exists ? toSubteam(snap) : null;
+});
+
+export const listUsers = cache(async (_actor: Actor) => {
+  const snap = await col("users").orderBy("displayName").get();
+  return snap.docs.map(toUser);
+});
+
+export const listProjects = cache(async (_actor: Actor) => {
+  const snap = await col("projects").orderBy("name").get();
+  return snap.docs.map(toProject);
+});
+
+export const listTasksForSubteam = cache(async (_actor: Actor, subteamId: string) => {
+  const snap = await col("tasks").where("subteamId", "==", subteamId).get();
+  return snap.docs.map(toTask);
+});
+
+/**
+ * All tasks. The team has hundreds of tasks per season, not millions, so one indexed read is cheaper
+ * than many partial queries. ponytail: paginate or archive completed tasks if this passes ~5k docs.
+ */
+export const listAllTasks = cache(async (_actor: Actor) => {
+  const snap = await col("tasks").get();
+  return snap.docs.map(toTask);
+});
+
+export const getTask = cache(async (_actor: Actor, id: string) => {
+  const snap = await col("tasks").doc(id).get();
+  return snap.exists ? toTask(snap) : null;
+});
+
+/** Events overlapping [from, to]. Firestore allows one range field, so filter endDate in memory. */
+export const listEvents = cache(async (_actor: Actor, from: DateString, to: DateString) => {
+  const snap = await col("events").where("startDate", "<=", to).orderBy("startDate").get();
+  return snap.docs.map(toEvent).filter((e) => e.endDate >= from);
+});
+
+export const listUpcomingEvents = cache(async (actor: Actor, days: number) => {
+  const today = todayIn();
+  return listEvents(actor, today, addDays(today, days));
+});
+
+export const listJournalEntries = cache(async (_actor: Actor) => {
+  const snap = await col("journal").orderBy("date", "desc").select("date", "title", "updatedAt").get();
+  return snap.docs.map(toJournal);
+});
+
+export const getJournalEntry = cache(async (_actor: Actor, id: string) => {
+  const snap = await col("journal").doc(id).get();
+  return snap.exists ? toJournal(snap) : null;
+});
+
+export async function listInvitations(actor: Actor) {
+  assertCan(actor.role, "invitation:manage");
+  const snap = await col("invitations").orderBy("createdAt", "desc").get();
+  return snap.docs.map(toInvitation);
+}
+
+export async function listAuditLog(actor: Actor, limit = 100) {
+  assertCan(actor.role, "audit:read");
+  const snap = await col("auditLogs").orderBy("createdAt", "desc").limit(limit).get();
+  return snap.docs.map(toAudit);
+}
+
+export function isOpen(t: Task): boolean {
+  return t.status !== "completed";
+}

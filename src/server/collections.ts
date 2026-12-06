@@ -1,0 +1,159 @@
+import "server-only";
+import { Timestamp, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
+import type {
+  AuditLogEntry,
+  Invitation,
+  JournalEntry,
+  Project,
+  Subteam,
+  Task,
+  TeamEvent,
+  UserProfile,
+} from "@/lib/domain";
+import { db } from "./firebase-admin";
+
+export const COLLECTIONS = {
+  users: "users",
+  subteams: "subteams",
+  projects: "projects",
+  tasks: "tasks",
+  events: "events",
+  journal: "journal",
+  invitations: "invitations",
+  auditLogs: "auditLogs",
+  settings: "settings",
+} as const;
+
+export const col = (name: keyof typeof COLLECTIONS) => db().collection(COLLECTIONS[name]);
+
+function ms(value: unknown): number {
+  return value instanceof Timestamp ? value.toMillis() : 0;
+}
+function msOrNull(value: unknown): number | null {
+  return value instanceof Timestamp ? value.toMillis() : null;
+}
+const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+const strOrNull = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+type Snap = DocumentSnapshot<DocumentData>;
+
+export function toUser(s: Snap): UserProfile {
+  const d = s.data() ?? {};
+  return {
+    uid: s.id,
+    email: str(d.email),
+    displayName: str(d.displayName, "Unnamed"),
+    photoURL: strOrNull(d.photoURL),
+    role: d.role,
+    disabled: d.disabled === true,
+    createdAt: ms(d.createdAt),
+    lastLoginAt: msOrNull(d.lastLoginAt),
+  };
+}
+
+export function toSubteam(s: Snap): Subteam {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    name: str(d.name),
+    description: str(d.description),
+    color: d.color ?? "slate",
+    discordChannelId: strOrNull(d.discordChannelId),
+    order: typeof d.order === "number" ? d.order : 0,
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toProject(s: Snap): Project {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    name: str(d.name),
+    description: str(d.description),
+    subteamId: strOrNull(d.subteamId),
+    archived: d.archived === true,
+    createdBy: str(d.createdBy),
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toTask(s: Snap): Task {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    title: str(d.title),
+    description: str(d.description),
+    subteamId: str(d.subteamId),
+    status: d.status,
+    priority: d.priority,
+    startDate: strOrNull(d.startDate),
+    dueDate: strOrNull(d.dueDate),
+    projectId: strOrNull(d.projectId),
+    assigneeId: strOrNull(d.assigneeId),
+    dependsOn: Array.isArray(d.dependsOn) ? d.dependsOn.filter((x): x is string => typeof x === "string") : [],
+    createdBy: str(d.createdBy),
+    updatedBy: str(d.updatedBy),
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+    completedAt: msOrNull(d.completedAt),
+  };
+}
+
+export function toEvent(s: Snap): TeamEvent {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    title: str(d.title),
+    description: str(d.description),
+    type: d.type,
+    startDate: str(d.startDate),
+    endDate: str(d.endDate, str(d.startDate)),
+    startTime: strOrNull(d.startTime),
+    location: str(d.location),
+    subteamId: strOrNull(d.subteamId),
+    createdBy: str(d.createdBy),
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toJournal(s: Snap): JournalEntry {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    date: str(d.date),
+    title: str(d.title),
+    body: str(d.body),
+    authorId: str(d.authorId),
+    updatedBy: str(d.updatedBy),
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toInvitation(s: Snap): Invitation {
+  const d = s.data() ?? {};
+  return {
+    email: s.id,
+    role: d.role,
+    invitedBy: str(d.invitedBy),
+    createdAt: ms(d.createdAt),
+    acceptedAt: msOrNull(d.acceptedAt),
+  };
+}
+
+export function toAudit(s: Snap): AuditLogEntry {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    action: str(d.action),
+    actorId: str(d.actorId),
+    actorName: str(d.actorName),
+    targetType: str(d.targetType),
+    targetId: str(d.targetId),
+    summary: str(d.summary),
+    createdAt: ms(d.createdAt),
+  };
+}

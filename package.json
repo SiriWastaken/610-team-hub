@@ -3,24 +3,41 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "firebase emulators:exec --only auth,firestore --ui --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data ) \"npm run seed && next dev\"",
+    "dev:next": "next dev",
+    "emulators": "firebase emulators:start --only auth,firestore --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data )",
+    "seed": "node --env-file=.env.local scripts/seed-dev.ts",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit && npm run test:emulator",
+    "test:unit": "vitest run tests/unit",
+    "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-teamhub-test \"vitest run tests/rules tests/integration\"",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "lucide-react": "^1.88.0",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "firebase-tools": "^15.38.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# firebase
+.emulator-data/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.firebase/
+
+# playwright
+/test-results/
+/playwright-report/
+/playwright/.cache/
+
+!.env.example

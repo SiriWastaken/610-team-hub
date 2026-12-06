@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Team Hub writes go exclusively through the Next.js server (Admin SDK), which validates input and
+// checks roles. The Admin SDK bypasses these rules. These rules are defense in depth for anyone who
+// talks to Firestore directly with a client SDK and a valid Firebase sign-in:
+//   * No client can write anything, so no one can create data or change their own role.
+//   * Only active Team Hub users can read shared team data, matching what the app shows them.
+//   * Invitations and audit logs are readable by mentors only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isActiveUser() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && profile().disabled != true;
+    }
+    function isMentor() {
+      return isActiveUser() && profile().role == 'mentor';
+    }
+
+    match /users/{uid} {
+      allow read: if isActiveUser();
+      allow write: if false;
+    }
+
+    match /{collection}/{id} {
+      allow read: if collection in ['subteams', 'projects', 'tasks', 'events', 'journal', 'settings']
+        && isActiveUser();
+      allow write: if false;
+    }
+
+    match /invitations/{email} {
+      allow read: if isMentor();
+      allow write: if false;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if isMentor();
+      allow write: if false;
+    }
+  }
+}

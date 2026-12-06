@@ -1,0 +1,76 @@
+import { readFileSync } from "node:fs";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+
+let env: RulesTestEnvironment;
+
+beforeAll(async () => {
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080").split(":");
+  env = await initializeTestEnvironment({
+    projectId: "demo-teamhub-test",
+    firestore: { rules: readFileSync("firestore.rules", "utf8"), host, port: Number(port) },
+  });
+});
+afterAll(() => env.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const fs = ctx.firestore();
+    await setDoc(doc(fs, "users/member"), { role: "member", disabled: false });
+    await setDoc(doc(fs, "users/exec"), { role: "executive", disabled: false });
+    await setDoc(doc(fs, "users/mentor"), { role: "mentor", disabled: false });
+    await setDoc(doc(fs, "users/gone"), { role: "executive", disabled: true });
+    await setDoc(doc(fs, "tasks/t1"), { title: "Intake", subteamId: "programming" });
+    await setDoc(doc(fs, "invitations/a@b.test"), { role: "member" });
+    await setDoc(doc(fs, "auditLogs/l1"), { action: "x" });
+  });
+});
+
+const as = (uid: string) => env.authenticatedContext(uid).firestore();
+
+describe("reads", () => {
+  it("active users can read shared team data", async () => {
+    await assertSucceeds(getDoc(doc(as("member"), "tasks/t1")));
+    await assertSucceeds(getDoc(doc(as("member"), "users/exec")));
+  });
+  it("signed-out, uninvited, and disabled users cannot", async () => {
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "tasks/t1")));
+    await assertFails(getDoc(doc(as("stranger"), "tasks/t1")));
+    await assertFails(getDoc(doc(as("gone"), "tasks/t1")));
+  });
+  it("only mentors can read invitations and audit logs", async () => {
+    await assertFails(getDoc(doc(as("exec"), "invitations/a@b.test")));
+    await assertFails(getDoc(doc(as("member"), "auditLogs/l1")));
+    await assertSucceeds(getDoc(doc(as("mentor"), "invitations/a@b.test")));
+    await assertSucceeds(getDoc(doc(as("mentor"), "auditLogs/l1")));
+  });
+  it("unknown collections are closed", async () => {
+    await assertFails(getDoc(doc(as("mentor"), "secrets/x")));
+  });
+});
+
+describe("writes are server-only", () => {
+  it("no client can write tasks, even mentors", async () => {
+    for (const uid of ["member", "exec", "mentor"]) {
+      await assertFails(setDoc(doc(as(uid), "tasks/new"), { title: "x" }));
+      await assertFails(updateDoc(doc(as(uid), "tasks/t1"), { title: "y" }));
+      await assertFails(deleteDoc(doc(as(uid), "tasks/t1")));
+    }
+  });
+  it("users cannot elevate their own role or create a profile", async () => {
+    await assertFails(updateDoc(doc(as("member"), "users/member"), { role: "mentor" }));
+    await assertFails(updateDoc(doc(as("exec"), "users/exec"), { role: "mentor" }));
+    await assertFails(setDoc(doc(as("stranger"), "users/stranger"), { role: "mentor" }));
+  });
+  it("nobody can forge invitations or audit entries", async () => {
+    await assertFails(setDoc(doc(as("mentor"), "invitations/me@x.test"), { role: "mentor" }));
+    await assertFails(setDoc(doc(as("mentor"), "auditLogs/fake"), { action: "x" }));
+  });
+});

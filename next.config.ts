@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page is per-user and reads live Firestore data, so plain dynamic rendering is simpler than Cache Components.
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +10,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  serverExternalPackages: ["firebase-admin"],
 };
 
 export default nextConfig;

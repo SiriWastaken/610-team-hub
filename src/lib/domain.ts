@@ -1,0 +1,157 @@
+// Shared domain types. Everything here is plain, serializable data that can cross the server/client boundary.
+// Firestore Timestamps are converted to epoch milliseconds; calendar dates are "YYYY-MM-DD" strings.
+
+export const ROLES = ["member", "executive", "mentor"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  member: "Member",
+  executive: "Executive",
+  mentor: "Mentor",
+};
+
+export const TASK_STATUSES = ["not_started", "in_progress", "blocked", "completed"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const STATUS_LABELS: Record<TaskStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  blocked: "Blocked",
+  completed: "Completed",
+};
+
+export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export const PRIORITY_LABELS: Record<TaskPriority, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  urgent: "Urgent",
+};
+
+export const EVENT_TYPES = ["competition", "meeting", "build", "outreach", "other"] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  competition: "Competition",
+  meeting: "Meeting",
+  build: "Build session",
+  outreach: "Outreach",
+  other: "Other",
+};
+
+/** Keys into the subteam palette defined in globals.css (--sub-<key>). */
+export const SUBTEAM_COLORS = ["green", "blue", "amber", "violet", "rose", "teal", "orange", "slate"] as const;
+export type SubteamColor = (typeof SUBTEAM_COLORS)[number];
+
+/** A calendar date in the team's local time, formatted YYYY-MM-DD. */
+export type DateString = string;
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string | null;
+  role: Role;
+  disabled: boolean;
+  createdAt: number;
+  lastLoginAt: number | null;
+}
+
+export interface Subteam {
+  id: string;
+  name: string;
+  description: string;
+  color: SubteamColor;
+  discordChannelId: string | null;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  subteamId: string | null;
+  archived: boolean;
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string;
+  subteamId: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  startDate: DateString | null;
+  dueDate: DateString | null;
+  projectId: string | null;
+  assigneeId: string | null;
+  dependsOn: string[];
+  createdBy: string;
+  updatedBy: string;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export interface TeamEvent {
+  id: string;
+  title: string;
+  description: string;
+  type: EventType;
+  startDate: DateString;
+  endDate: DateString;
+  startTime: string | null;
+  location: string;
+  subteamId: string | null;
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  date: DateString;
+  title: string;
+  body: string;
+  authorId: string;
+  updatedBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Invitation {
+  email: string;
+  role: Role;
+  invitedBy: string;
+  createdAt: number;
+  acceptedAt: number | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  actorId: string;
+  actorName: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  createdAt: number;
+}
+
+/** Minimal identity used for authorization decisions on the server. */
+export interface Actor {
+  uid: string;
+  role: Role;
+  displayName: string;
+}
+
+export type ActionResult<T = null> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };
