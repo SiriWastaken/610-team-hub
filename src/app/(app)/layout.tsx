@@ -1,6 +1,7 @@
 import { CommandPalette } from "@/components/shell/command-palette";
 import { NavStateProvider } from "@/components/shell/nav-state";
 import { Sidebar } from "@/components/shell/sidebar";
+import { LiveUpdates } from "@/components/shell/live-updates";
 import { WorkspaceProvider } from "@/components/shell/workspace";
 import { TaskDialogProvider } from "@/features/tasks/task-dialog";
 import { todayIn } from "@/lib/dates";
@@ -37,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <main className="flex min-w-0 flex-1 flex-col">{children}</main>
         </div>
         <CommandPalette />
+        <LiveUpdates />
         </TaskDialogProvider>
       </NavStateProvider>
     </WorkspaceProvider>
