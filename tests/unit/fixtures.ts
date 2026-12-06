@@ -15,6 +15,7 @@ export function task(over: Partial<Task> = {}): Task {
     projectId: null,
     assigneeId: null,
     dependsOn: [],
+    order: n,
     createdBy: "u",
     updatedBy: "u",
     createdAt: n,

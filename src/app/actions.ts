@@ -18,7 +18,8 @@ import { NotFoundError } from "@/server/services/common";
 
 export const createTaskAction = async (input: unknown) => runAction((a) => createTask(a, input).then((t) => t.id));
 export const updateTaskAction = async (id: string, input: unknown) => runAction((a) => updateTask(a, id, input).then(() => null));
-export const setTaskStatusAction = async (taskId: string, status: string) => runAction((a) => setTaskStatus(a, { taskId, status }));
+export const setTaskStatusAction = async (taskId: string, status: string, order?: number) =>
+  runAction((a) => setTaskStatus(a, { taskId, status, order }));
 export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
 
 export const createProjectAction = async (input: unknown) => runAction((a) => createProject(a, input).then((p) => p.id));

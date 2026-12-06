@@ -42,6 +42,8 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
   const ref = col("tasks").doc();
   await ref.set({
     ...input,
+    // New tasks go to the end of their column unless the board placed them.
+    order: input.order ?? Date.now(),
     createdBy: actor.uid,
     updatedBy: actor.uid,
     createdAt: now(),
@@ -59,8 +61,10 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Task");
+    const { order, ...rest } = input;
     tx.update(ref, {
-      ...input,
+      ...rest,
+      ...(order === undefined ? {} : { order }),
       ...statusFields(input.status, snap.get("status")),
       updatedBy: actor.uid,
       updatedAt: now(),
@@ -71,12 +75,12 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
 
 export async function setTaskStatus(actor: Actor, raw: unknown): Promise<void> {
   assertCan(actor.role, "task:write");
-  const { taskId, status } = parse(taskStatusInput, raw);
+  const { taskId, status, order } = parse(taskStatusInput, raw);
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Task");
-    tx.update(ref, { status, ...statusFields(status, snap.get("status")), updatedBy: actor.uid, updatedAt: now() });
+    tx.update(ref, { status, ...(order === undefined ? {} : { order }), ...statusFields(status, snap.get("status")), updatedBy: actor.uid, updatedAt: now() });
   });
 }
 

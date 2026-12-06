@@ -93,6 +93,7 @@ export function toTask(s: Snap): Task {
     projectId: strOrNull(d.projectId),
     assigneeId: strOrNull(d.assigneeId),
     dependsOn: Array.isArray(d.dependsOn) ? d.dependsOn.filter((x): x is string => typeof x === "string") : [],
+    order: typeof d.order === "number" ? d.order : ms(d.createdAt),
     createdBy: str(d.createdBy),
     updatedBy: str(d.updatedBy),
     createdAt: ms(d.createdAt),

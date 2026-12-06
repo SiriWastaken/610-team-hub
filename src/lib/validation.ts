@@ -24,6 +24,7 @@ export const taskInput = z
     projectId: optionalId.default(null),
     assigneeId: optionalId.default(null),
     dependsOn: z.array(id).max(20).default([]),
+    order: z.number().finite().optional(),
   })
   .refine((t) => !t.startDate || !t.dueDate || t.startDate <= t.dueDate, {
     message: "Start date must be on or before the due date",
@@ -31,7 +32,7 @@ export const taskInput = z
   });
 export type TaskInput = z.infer<typeof taskInput>;
 
-export const taskStatusInput = z.object({ taskId: id, status: z.enum(TASK_STATUSES) });
+export const taskStatusInput = z.object({ taskId: id, status: z.enum(TASK_STATUSES), order: z.number().finite().optional() });
 
 export const projectInput = z.object({
   name: required("Name", 120),

@@ -93,6 +93,8 @@ export interface Task {
   projectId: string | null;
   assigneeId: string | null;
   dependsOn: string[];
+  /** Position within its board column, ascending. Defaults to createdAt (ms) for older tasks. */
+  order: number;
   createdBy: string;
   updatedBy: string;
   createdAt: number;
