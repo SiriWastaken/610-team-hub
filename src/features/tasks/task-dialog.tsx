@@ -165,26 +165,25 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
 
   return (
     <Dialog open onClose={onClose} title={subteam?.name ?? "Task"} size="xl">
-      <div className="flex flex-col gap-6 sm:flex-row">
+      <div className="flex items-start gap-3">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={task.status === "completed"}
+          aria-label={task.status === "completed" ? "Mark not done" : "Mark done"}
+          disabled={!canEdit}
+          onClick={toggleDone}
+          className={cn(
+            "mt-1 grid size-5 shrink-0 place-items-center rounded-full border transition-colors",
+            task.status === "completed" ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
+          )}
+        >
+          {task.status === "completed" && <Check className="size-3.5" strokeWidth={3} />}
+        </button>
+        <TitleEditor title={task.title} readOnly={!canEdit} onSave={(title) => save({ title })} />
+      </div>
+      <div className="mt-5 flex flex-col gap-6 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <div className="flex items-start gap-3">
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={task.status === "completed"}
-              aria-label={task.status === "completed" ? "Mark not done" : "Mark done"}
-              disabled={!canEdit}
-              onClick={toggleDone}
-              className={cn(
-                "mt-1 grid size-5 shrink-0 place-items-center rounded-full border transition-colors",
-                task.status === "completed" ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
-              )}
-            >
-              {task.status === "completed" && <Check className="size-3.5" strokeWidth={3} />}
-            </button>
-            <TitleEditor title={task.title} readOnly={!canEdit} onSave={(title) => save({ title })} />
-          </div>
-
           <Members task={task} canEdit={canEdit} onChange={(assigneeIds) => save({ assigneeIds })} />
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
           <Attachments task={task} canEdit={canEdit} />
@@ -238,11 +237,13 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             </Select>
           </Field>
           <Dependencies task={task} canEdit={canEdit} onChange={(dependsOn) => save({ dependsOn })} />
-          {canEdit && <DeleteTask task={task} onDeleted={onClose} />}
-          <p className="text-xs text-fg-3">
-            Added {formatTimestamp(task.createdAt)} by {ws.lookup.user(task.createdBy)?.displayName ?? "a former member"}.
-          </p>
         </aside>
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <p className="text-xs text-fg-3">
+          Added {formatTimestamp(task.createdAt)} by {ws.lookup.user(task.createdBy)?.displayName ?? "a former member"}.
+        </p>
+        {canEdit && <DeleteTask task={task} onDeleted={onClose} />}
       </div>
     </Dialog>
   );
@@ -697,13 +698,13 @@ function DeleteTask({ task, onDeleted }: { task: Task; onDeleted: () => void }) 
   const [pending, startTransition] = useTransition();
   if (!confirm)
     return (
-      <Button variant="ghost" size="sm" className="justify-start text-danger" onClick={() => setConfirm(true)}>
+      <Button variant="ghost" size="sm" className="text-danger" onClick={() => setConfirm(true)}>
         <Trash2 />
         Delete task
       </Button>
     );
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line p-2 text-sm">
+    <div className="flex items-center gap-2 text-sm">
       Delete this task and its comments?
       <div className="flex gap-2">
         <Button
