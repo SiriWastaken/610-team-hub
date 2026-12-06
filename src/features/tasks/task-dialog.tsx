@@ -44,7 +44,15 @@ import {
   type TaskStatus,
 } from "@/lib/domain";
 
-export type TaskDefaults = { subteamId?: string; projectId?: string; dueDate?: string; status?: TaskStatus };
+export type TaskDefaults = {
+  subteamId?: string;
+  projectId?: string;
+  dueDate?: string;
+  status?: TaskStatus;
+  title?: string;
+  /** Instead of opening the new card, hand it back (the journal links it in place). */
+  onCreated?: (id: string, title: string) => void;
+};
 
 type State = { mode: "closed" } | { mode: "new"; defaults: TaskDefaults } | { mode: "edit"; taskId: string };
 
@@ -93,7 +101,8 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
   const ws = useWorkspace();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState("");
+  const { onCreated: handBack, title: initialTitle = "", ...fields } = defaults;
+  const [title, setTitle] = useState(initialTitle);
   const [subteamId, setSubteamId] = useState(defaults.subteamId ?? ws.lookup.project(defaults.projectId ?? null)?.subteamId ?? ws.subteams[0]?.id ?? "");
   const [projectId, setProjectId] = useState(defaults.projectId ?? "");
   const [dueDate, setDueDate] = useState(defaults.dueDate ?? "");
@@ -113,9 +122,11 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
           e.preventDefault();
           if (!title.trim()) return;
           startTransition(async () => {
-            const r = await createTaskAction({ ...defaults, title: title.trim(), subteamId, projectId: projectId || null, dueDate: dueDate || null });
+            const r = await createTaskAction({ ...fields, title: title.trim(), subteamId, projectId: projectId || null, dueDate: dueDate || null });
             if (!r.ok) return toast(r.error, "error");
-            onCreated(r.data);
+            if (!handBack) return onCreated(r.data);
+            handBack(r.data, title.trim());
+            onClose();
           });
         }}
       >

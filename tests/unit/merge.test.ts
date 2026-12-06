@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { continueList, toggleWrap } from "@/lib/markdown-edit";
 import { mergeField, mergeText, shiftCaret } from "@/lib/merge";
 
 const base = ["Intake", "Shooter", "Climber", "Notes"].join("\n");
@@ -47,18 +46,3 @@ describe("mergeField and shiftCaret", () => {
   });
 });
 
-describe("journal typing helpers", () => {
-  it("continues bullets, numbers and checklists on Enter", () => {
-    expect(continueList("- a", 3, 3)).toEqual({ value: "- a\n- ", start: 6, end: 6 });
-    expect(continueList("  9. a", 6, 6)?.value).toBe("  9. a\n  10. ");
-    expect(continueList("- [x] done", 10, 10)?.value).toBe("- [x] done\n- [ ] ");
-    expect(continueList("plain", 5, 5)).toBeNull();
-  });
-  it("ends the list when Enter is pressed on an empty item", () => {
-    expect(continueList("- a\n- ", 6, 6)).toEqual({ value: "- a\n", start: 4, end: 4 });
-  });
-  it("wraps and unwraps the selection", () => {
-    expect(toggleWrap("make bold", 5, 9, "**")).toEqual({ value: "make **bold**", start: 7, end: 11 });
-    expect(toggleWrap("make **bold**", 7, 11, "**")).toEqual({ value: "make bold", start: 5, end: 9 });
-  });
-});

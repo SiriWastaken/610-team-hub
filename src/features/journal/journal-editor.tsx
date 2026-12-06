@@ -3,24 +3,22 @@
 import { ArrowLeft, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { deleteJournalAction, updateJournalAction } from "@/app/actions";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/components/ui/cn";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { ROLES, VISIBILITY_LABELS, type JournalEntry, type Role } from "@/lib/domain";
 import { canSee } from "@/lib/permissions";
 import { useWorkspace } from "@/components/shell/workspace";
-import { continueList, toggleWrap, type Edit } from "@/lib/markdown-edit";
-import { mergeField, mergeText, shiftCaret } from "@/lib/merge";
-import { Markdown } from "./markdown";
+import { mergeField, mergeText } from "@/lib/merge";
+import { JournalBody, normalizeMarkdown } from "./journal-body";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
 type Doc = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo">;
 const AUTOSAVE_MS = 800;
 
-const docOf = ({ date, title, body, folder, visibleTo }: Doc): Doc => ({ date, title, body, folder, visibleTo });
+const docOf = ({ date, title, body, folder, visibleTo }: Doc): Doc => ({ date, title, body: normalizeMarkdown(body), folder, visibleTo });
 const FIELDS = ["date", "title", "folder", "visibleTo"] as const;
 const sameDoc = (a: Doc, b: Doc) => a.body === b.body && FIELDS.every((k) => a[k] === b[k]);
 const merge = (base: Doc, mine: Doc, theirs: Doc): Doc => ({
@@ -32,8 +30,8 @@ const merge = (base: Doc, mine: Doc, theirs: Doc): Doc => ({
 });
 
 /**
- * Writes autosave and merge: each save sends the version it started from, and the server merges in anyone
- * else's edits. Other people's saves also arrive live and merge into the open editor, keeping the caret.
+ * A full-page entry like a Google Doc. Writes autosave and merge: each save sends the version it started
+ * from, and the server merges in anyone else's edits. Other people's saves also arrive live and merge in.
  */
 export function JournalEditor({
   entry,
@@ -55,26 +53,21 @@ export function JournalEditor({
   const [doc, setDoc] = useState<Doc>(() => docOf(entry));
   const [state, setState] = useState<SaveState>("saved");
   const [savedAt, setSavedAt] = useState(entry.updatedAt);
-  const [preview, setPreview] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [deleting, startDelete] = useTransition();
   const lastSaved = useRef<Doc>(docOf(entry));
   const latest = useRef<Doc>(doc);
   const savedAtRef = useRef(entry.updatedAt);
   const inFlight = useRef<Promise<void> | null>(null);
-  const body = useRef<HTMLTextAreaElement>(null);
   const title = useRef<HTMLInputElement>(null);
-  const caret = useRef<[number, number] | null>(null);
+  const [folder, setFolder] = useState(entry.folder);
 
-  /** Replace the text from outside the textarea (a merge), keeping the caret where the person was typing. */
+  /** Take a merged version (someone else's edits) as what is on screen. */
   const adopt = useCallback((next: Doc) => {
-    const prev = latest.current;
-    if (sameDoc(prev, next)) return;
-    const el = body.current;
-    if (el && document.activeElement === el && prev.body !== next.body)
-      caret.current = [shiftCaret(prev.body, next.body, el.selectionStart), shiftCaret(prev.body, next.body, el.selectionEnd)];
+    if (sameDoc(latest.current, next)) return;
     latest.current = next;
     setDoc(next);
+    setFolder(next.folder);
   }, []);
 
   const markSaved = (at: number) => {
@@ -117,12 +110,6 @@ export function JournalEditor({
     adopt(merge(base, latest.current, theirs));
   }, [entry, adopt]);
 
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (el && caret.current) el.setSelectionRange(...caret.current);
-    caret.current = null;
-  }, [doc.body]);
-
   // Debounced autosave after each change.
   useEffect(() => {
     latest.current = doc;
@@ -132,7 +119,7 @@ export function JournalEditor({
     return () => clearTimeout(t);
   }, [doc, save]);
 
-  // Retry failed saves, save on Cmd/Ctrl+S, toggle preview on Cmd/Ctrl+E, and warn before leaving unsaved.
+  // Retry failed saves, save on Cmd/Ctrl+S, and warn before leaving unsaved.
   useEffect(() => {
     if (state !== "error") return;
     const t = setTimeout(save, 4000);
@@ -141,13 +128,9 @@ export function JournalEditor({
   useEffect(() => {
     if (!canEdit) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      if (e.key === "s") {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "s") {
         e.preventDefault();
         void save();
-      } else if (e.key === "e") {
-        e.preventDefault();
-        setPreview((p) => !p);
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -161,50 +144,16 @@ export function JournalEditor({
     };
   }, [save, canEdit]);
 
-  // Ready to type on arrival: an untitled entry starts at the title, anything else at the end of the text.
-  useEffect(() => {
-    if (!canEdit) return;
-    if (!lastSaved.current.title) return title.current?.focus();
-    const el = body.current;
-    el?.focus();
-    el?.setSelectionRange(el.value.length, el.value.length);
-  }, [canEdit]);
-
-  // Grow the body field with its content so the page scrolls, not the textarea.
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [doc.body, preview]);
-
-  const apply = (e: Edit) => {
-    caret.current = [e.start, e.end];
-    setDoc((d) => ({ ...d, body: e.value }));
-  };
-  const onBodyKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const { value, selectionStart: s, selectionEnd: end } = e.currentTarget;
-    const mod = e.metaKey || e.ctrlKey;
-    let edit: Edit | null = null;
-    if (e.key === "Enter" && !mod && !e.shiftKey && !e.nativeEvent.isComposing) edit = continueList(value, s, end);
-    else if (mod && !e.shiftKey && (e.key === "b" || e.key === "i")) edit = toggleWrap(value, s, end, e.key === "b" ? "**" : "*");
-    if (!edit) return;
-    e.preventDefault();
-    apply(edit);
-  };
-
   const status = { saved: `Saved ${formatTimestamp(savedAt)}`, dirty: "Editing", saving: "Saving…", error: "Not saved. Retrying" }[state];
 
   return (
     <article
       className="mx-auto flex min-h-full w-full max-w-[760px] flex-col px-5 pt-6 pb-24 md:px-10 md:pt-10"
-      // Clicking empty space around the text puts the caret at the end, like a notes app.
+      // Clicking empty space around the text puts the caret at the end, like a document.
       onMouseDown={(e) => {
-        if (!canEdit || preview || e.target !== e.currentTarget) return;
+        if (!canEdit || e.target !== e.currentTarget) return;
         e.preventDefault();
-        const el = body.current;
-        el?.focus();
-        el?.setSelectionRange(el.value.length, el.value.length);
+        (e.currentTarget.querySelector('[aria-label="Entry"]') as HTMLElement | null)?.focus();
       }}
     >
       <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-fg-3">
@@ -228,8 +177,11 @@ export function JournalEditor({
               aria-label="Folder"
               placeholder="No folder"
               list="journal-folders"
-              value={doc.folder}
-              onChange={(e) => setDoc((d) => ({ ...d, folder: e.target.value }))}
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              // Saved when done typing, so the list never shows half a folder name.
+              onBlur={() => setDoc((d) => ({ ...d, folder: folder.trim() }))}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               className="w-28 rounded bg-transparent px-1 text-xs text-fg-2 outline-none placeholder:text-fg-3 hover:bg-hover focus-visible:bg-hover"
             />
             <datalist id="journal-folders">
@@ -241,7 +193,7 @@ export function JournalEditor({
               aria-label="Who can see this"
               value={doc.visibleTo}
               onChange={(e) => setDoc((d) => ({ ...d, visibleTo: e.target.value as Role }))}
-              className="rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover focus-visible:bg-hover"
+              className="field-sizing-content rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover focus-visible:bg-hover"
             >
               {ROLES.filter((r) => canSee(ws.me.role, r, ws.me.admin)).map((r) => (
                 <option key={r} value={r}>
@@ -265,20 +217,6 @@ export function JournalEditor({
             <span role="status" className={state === "error" ? "text-danger" : undefined} data-testid="save-state">
               {status}
             </span>
-            <div role="group" aria-label="Mode" className="flex rounded-md border border-line p-0.5">
-              {(["Write", "Preview"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={(m === "Preview") === preview}
-                  title={`${m} (Ctrl or Cmd+E)`}
-                  onClick={() => setPreview(m === "Preview")}
-                  className={cn("rounded px-2 py-0.5", (m === "Preview") === preview ? "bg-active text-fg" : "hover:text-fg")}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
             {confirm ? (
               <>
                 <Button
@@ -310,39 +248,30 @@ export function JournalEditor({
       </div>
 
       {canEdit ? (
-        <>
-          <input
-            ref={title}
-            aria-label="Title"
-            placeholder="Untitled"
-            value={doc.title}
-            onChange={(e) => setDoc((d) => ({ ...d, title: e.target.value }))}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), setPreview(false), body.current?.focus())}
-            className="w-full bg-transparent text-[28px] leading-tight font-semibold tracking-tight outline-none placeholder:text-fg-3 focus-visible:outline-none"
-          />
-          {preview && (
-            <div className="mt-4 min-h-[calc(100dvh-16rem)] cursor-text" onClick={(e) => !(e.target as HTMLElement).closest("a, input") && setPreview(false)}>
-              {doc.body.trim() ? <Markdown>{doc.body}</Markdown> : <p className="text-[15px] text-fg-3">Nothing written yet.</p>}
-            </div>
-          )}
-          <textarea
-            ref={body}
-            aria-label="Entry"
-            hidden={preview}
-            placeholder="Write about today's build session, decisions, and what comes next. Markdown works: # headings, **bold**, - lists, - [ ] checklists."
-            value={doc.body}
-            onChange={(e) => setDoc((d) => ({ ...d, body: e.target.value }))}
-            onKeyDown={onBodyKey}
-            spellCheck
-            className="mt-4 min-h-[calc(100dvh-16rem)] w-full flex-1 resize-none overflow-hidden bg-transparent text-[15px] leading-7 outline-none placeholder:text-fg-3 focus-visible:outline-none"
-          />
-        </>
+        <input
+          ref={title}
+          aria-label="Title"
+          placeholder="Untitled"
+          autoFocus={!entry.title}
+          value={doc.title}
+          onChange={(e) => setDoc((d) => ({ ...d, title: e.target.value }))}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            (e.currentTarget.closest("article")?.querySelector('[aria-label="Entry"]') as HTMLElement | null)?.focus();
+          }}
+          className="w-full bg-transparent text-[28px] leading-tight font-semibold tracking-tight outline-none placeholder:text-fg-3 focus-visible:outline-none"
+        />
       ) : (
-        <>
-          <h2 className="text-[28px] leading-tight font-semibold tracking-tight">{entry.title || "Untitled"}</h2>
-          <div className="mt-4">{entry.body.trim() ? <Markdown>{entry.body}</Markdown> : <p className="text-fg-3">This entry is empty.</p>}</div>
-        </>
+        <h2 className="text-[28px] leading-tight font-semibold tracking-tight">{entry.title || "Untitled"}</h2>
       )}
+      <JournalBody
+        value={doc.body}
+        onChange={(body) => setDoc((d) => ({ ...d, body }))}
+        editable={canEdit}
+        visibleTo={doc.visibleTo}
+        autoFocus={canEdit && Boolean(entry.title)}
+      />
     </article>
   );
 }

@@ -220,18 +220,26 @@ test("calendar events can be added and appear on overview", async ({ page }) => 
   await expect(page.getByRole("link", { name: /Week 1 District Event/ })).toBeVisible();
 });
 
+const journalBody = async () => (await adminDb().collection("journal").get()).docs[0]?.get("body");
+
 test("journal autosaves and persists across reloads", async ({ page }) => {
   await login(page, "exec");
   await page.goto("/journal");
   await expect(page.getByText("No journal entries yet")).toBeVisible();
   await page.getByRole("button", { name: "New entry" }).first().click();
   await expect(page).toHaveURL(/\/journal\/.+/);
-  await page.getByLabel("Title").fill("Build session notes");
-  await page.getByLabel("Entry", { exact: true }).fill("Swerve modules aligned.\nNext: tune PID on carpet.");
+  // A new entry starts at the title; Enter moves into the page.
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
+  await page.keyboard.type("Build session notes");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Swerve modules aligned.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next: tune PID on carpet.");
   await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
+  await expect.poll(journalBody).toBe("Swerve modules aligned.\n\nNext: tune PID on carpet.");
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Build session notes");
-  await expect(page.getByLabel("Entry", { exact: true })).toHaveValue("Swerve modules aligned.\nNext: tune PID on carpet.");
+  await expect(page.getByLabel("Entry", { exact: true }).getByRole("paragraph")).toHaveText(["Swerve modules aligned.", "Next: tune PID on carpet."]);
   await expect(page.getByRole("navigation", { name: "Journal entries" }).getByText("Build session notes")).toBeVisible();
   await shot(page, "07-journal");
 });
@@ -240,30 +248,61 @@ test("two people writing in one journal entry both keep their words, live", asyn
   await login(page, "exec");
   // The journal opens the latest entry with the caret already in the text: typing needs no click first.
   await page.goto("/journal");
-  await expect(page.getByLabel("Entry", { exact: true })).toBeFocused();
+  const entry = page.getByLabel("Entry", { exact: true });
+  await expect(entry).toBeFocused();
   const mentor = await browser.newPage();
   await loginAdmin(mentor);
   await mentor.goto(page.url());
-  await expect(mentor.getByLabel("Entry", { exact: true })).toHaveValue(/Swerve modules aligned/);
+  const theirs = mentor.getByLabel("Entry", { exact: true });
+  await expect(theirs).toContainText("Swerve modules aligned");
 
-  // Both type at the same time, on different lines.
-  const caretAt = (p: Page, at: number) =>
-    p.getByLabel("Entry", { exact: true }).evaluate((el: HTMLTextAreaElement, i) => (el.focus(), el.setSelectionRange(i < 0 ? el.value.length : i, i < 0 ? el.value.length : i)), at);
-  await caretAt(page, "Swerve modules aligned.".length);
+  // Both type at the same time, on different lines. "- " turns into a list as it is typed.
+  await entry.getByText("Swerve modules aligned.").click();
+  await page.keyboard.press("End");
   await page.keyboard.type(" All four.");
-  await caretAt(mentor, -1);
-  await mentor.keyboard.type("\n- Check the bumpers");
-  const both = "Swerve modules aligned. All four.\nNext: tune PID on carpet.\n- Check the bumpers";
-  await expect(page.getByLabel("Entry", { exact: true })).toHaveValue(both, { timeout: 10_000 });
-  await expect(mentor.getByLabel("Entry", { exact: true })).toHaveValue(both, { timeout: 10_000 });
+  await theirs.getByText("Next: tune PID on carpet.").click();
+  await mentor.keyboard.press("End");
+  await mentor.keyboard.press("Enter");
+  await mentor.keyboard.type("- Check the bumpers");
+  for (const view of [entry, theirs]) {
+    await expect(view).toContainText("Swerve modules aligned. All four.", { timeout: 10_000 });
+    await expect(view.getByRole("listitem")).toHaveText("Check the bumpers", { timeout: 10_000 });
+  }
+  await expect.poll(journalBody, { timeout: 10_000 }).toBe("Swerve modules aligned. All four.\n\nNext: tune PID on carpet.\n\n- Check the bumpers");
   await expect(page.getByText(/last edited by/)).toBeVisible({ timeout: 10_000 });
-
-  // Markdown renders in preview and for readers.
-  await page.getByRole("button", { name: "Preview" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Check the bumpers" })).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+e");
-  await expect(page.getByLabel("Entry", { exact: true })).toBeVisible();
   await mentor.close();
+});
+
+test("journal mentions link tasks and people, and notes turn into tasks", async ({ page }) => {
+  await login(page, "exec");
+  await page.goto("/journal");
+  const entry = page.getByLabel("Entry", { exact: true });
+  await entry.getByText("Check the bumpers").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" before ");
+  // @ finds existing tasks and people.
+  await page.keyboard.type("@Tune swerve");
+  await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /Tune swerve module PID/ }).click();
+  await expect(entry.locator(".mention")).toHaveText("@Tune swerve module PID");
+  // A task that does not exist yet is created from the same menu and linked in place.
+  await page.keyboard.type("and @Order bumper fabric");
+  await page.getByRole("option", { name: 'Create task "Order bumper fabric"' }).click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await expect(dialog.getByLabel("Task title")).toHaveValue("Order bumper fabric");
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(entry.locator(".mention").nth(1)).toHaveText("@Order bumper fabric");
+  await expect(page).toHaveURL(/\/journal\//);
+  // Selected text becomes a task too.
+  await entry.getByText("Next: tune PID on carpet.").click({ clickCount: 3 });
+  await page.getByRole("button", { name: "Make task" }).click();
+  await expect(dialog.getByLabel("Task title")).toHaveValue("Next: tune PID on carpet.");
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(entry.locator(".mention")).toHaveCount(3);
+  await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/\[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
+  // Clicking a task mention opens the task.
+  await entry.locator(".mention", { hasText: "Tune swerve module PID" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Tune swerve module PID");
+  await page.keyboard.press("Escape");
 });
 
 test("journal entries go in folders and can be kept to executives and mentors", async ({ page, browser }) => {
