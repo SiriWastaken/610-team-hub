@@ -29,12 +29,12 @@ double kP = 0.1;
 | --- | --- |
 | Bolt | 40 |
 
-Talked to [@ id="user:u1" label="Sam Rivera"] about [@ id="task:t1" label="Write auto"].`;
+Talked to [@ id="user:u1" label="Sam Rivera"] about [@ id="task:t1" label="Write auto"] and [@ id="task:t2" label="(CAD) intake ”v2”"].`;
 
 describe("journal Markdown survives the editor", () => {
   it("keeps every kind of content the editor offers", () => {
     const once = roundTrip(FIXTURE);
-    for (const piece of ["# Kickoff", "**aligned**", "*mostly*", "(https://docs.google.com/x)", "`setpoint`", "  - Rollers", "2. Climb", "- [ ] Check bumpers", "- [x] Order bolts", "> Ask mentors", "```java", "| Bolt", 'id="user:u1"', 'label="Sam Rivera"', 'id="task:t1"'])
+    for (const piece of ["# Kickoff", "**aligned**", "*mostly*", "(https://docs.google.com/x)", "`setpoint`", "  - Rollers", "2. Climb", "- [ ] Check bumpers", "- [x] Order bolts", "> Ask mentors", "```java", "| Bolt", 'id="user:u1"', 'label="Sam Rivera"', 'id="task:t1"', 'label="(CAD) intake ”v2”"'])
       expect(once).toContain(piece);
   });
   it("is stable: saving twice changes nothing more than saving once", () => {

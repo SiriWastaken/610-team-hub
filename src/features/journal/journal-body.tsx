@@ -14,8 +14,8 @@ import { renderMentionMenu, type MentionItem } from "./mention-menu";
 import { journalExtensions } from "./schema";
 
 const mention = (kind: "user" | "task", id: string, label: string) => [
-  // Labels are stored inside a quoted attribute, so straight double quotes are swapped out.
-  { type: "mention", attrs: { id: `${kind}:${id}`, label: label.replace(/"/g, "\u201d") } },
+  // Labels are stored as `[@ ... label="..."]`, so quotes and square brackets are swapped for look-alikes.
+  { type: "mention", attrs: { id: `${kind}:${id}`, label: label.replace(/"/g, "\u201d").replace(/\[/g, "(").replace(/\]/g, ")") } },
   { type: "text", text: " " },
 ];
 
@@ -81,7 +81,8 @@ export function JournalBody({
             editor.chain().focus().deleteRange(range).run();
             live.newTask({
               title: item.label,
-              onCreated: (id, title) => editor.chain().focus().insertContentAt(range.from, mention("task", id, title)).run(),
+              onCreated: (id, title) =>
+                editor.chain().focus().insertContentAt(Math.min(range.from, editor.state.doc.content.size - 1), mention("task", id, title)).run(),
             });
           },
           render: renderMentionMenu,
@@ -144,10 +145,17 @@ function MakeTask({ editor, newTask }: { editor: Editor; newTask: ReturnType<typ
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           const { from, to } = editor.state.selection;
-          const text = editor.state.doc.textBetween(from, to, " ").trim().slice(0, 200);
+          const selected = editor.state.doc.textBetween(from, to, " ");
           newTask({
-            title: text,
-            onCreated: (id, title) => editor.chain().focus().insertContentAt({ from, to }, mention("task", id, title)).run(),
+            title: selected.trim().slice(0, 200),
+            // The note stays; the task link goes right after it. If someone else's edit moved the text
+            // meanwhile, the link goes where the caret is instead.
+            onCreated: (id, title) => {
+              const doc = editor.state.doc;
+              const still = to <= doc.content.size && doc.textBetween(from, to, " ") === selected;
+              const at = still ? to : editor.state.selection.to;
+              editor.chain().focus().insertContentAt(at, [{ type: "text", text: " " }, ...mention("task", id, title)]).run();
+            },
           });
         }}
         className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium shadow-pop hover:bg-hover"

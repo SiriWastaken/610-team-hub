@@ -298,7 +298,8 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   await expect(dialog.getByLabel("Task title")).toHaveValue("Next: tune PID on carpet.");
   await dialog.getByRole("button", { name: "Add task" }).click();
   await expect(entry.locator(".mention")).toHaveCount(3);
-  await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/\[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
+  // The note keeps its words; the task is linked right after them.
+  await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/Next: tune PID on carpet\. \[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
   // Clicking a task mention opens the task.
   await entry.locator(".mention", { hasText: "Tune swerve module PID" }).click();
   await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Tune swerve module PID");

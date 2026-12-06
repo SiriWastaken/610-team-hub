@@ -82,6 +82,14 @@ describe("journal mentions", () => {
     const hbase = { date: "2027-01-10", title: "Budget", body: "", visibleTo: "executive" as const };
     await updateJournalEntry(exec, hidden.id, { ...hbase, body: `Ask ${at(member)}`, base: hbase });
     expect(await listMentions(member)).toHaveLength(0);
+    // A mention in an entry later kept to executives disappears for a member.
+    const later = await createJournalEntry(exec, { date: "2027-01-11", title: "Scouting" });
+    const lbase = { date: "2027-01-11", title: "Scouting", body: "" };
+    const lnow = { ...lbase, body: `Ask ${at(member)}` };
+    await updateJournalEntry(exec, later.id, { ...lnow, base: lbase });
+    expect(await listMentions(member)).toHaveLength(1);
+    await updateJournalEntry(exec, later.id, { ...lnow, visibleTo: "executive", base: lnow });
+    expect(await listMentions(member)).toHaveLength(0);
   });
 });
 
