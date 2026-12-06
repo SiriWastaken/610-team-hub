@@ -56,7 +56,17 @@ Without configuration the Discord button opens a preview with Copy. To send dire
 
 The summary lists the subteam's open tasks grouped as overdue, due in the next 7 days, later, and no due date, with due dates, status and assignees, split into 2000-character messages. Only executives and mentors can send.
 
-Delivery has only been tested with a mocked Discord API. The team's existing scouting bot may be reusable; that repository has not been reviewed.
+### Using the scouting bot
+
+Team Hub posts the same way the scouting bot posts its alerts (`api/scouting_api/discord/rest.py` in 610-scouting-web-2027): `POST /channels/{id}/messages` with `Authorization: Bot <token>`, one retry after a short rate limit or server error. So the same bot works with no changes on either side:
+
+1. Copy `DISCORD_BOT_TOKEN` from the scouting project's production environment (Vercel) into Team Hub's server environment. Do not reset the token in the Developer Portal, or the scouting bot breaks until its variable is updated too.
+2. The bot was invited with View Channel and Send Messages. Make sure it can see each subteam channel (channel permissions, add the bot or its role).
+3. Put each channel ID on its subteam in Team Hub (Admin, Subteams).
+
+Team Hub needs only the token. It does not use the scouting bot's interactions endpoint, public key, slash commands or tick secret, and it does not change the bot's registration. Slash commands for Team Hub (for example `/tasks`) would need a route in the scouting dashboard and are not built.
+
+Delivery has only been tested with a mocked Discord API.
 
 ## Conventions
 

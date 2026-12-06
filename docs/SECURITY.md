@@ -50,7 +50,7 @@ Verified: a production build returns 404 for the dev login route, and a producti
 
 ## Discord
 
-The bot token and webhook URL are server-only environment variables. They are never sent to the browser; the preview action returns only which delivery path is configured. Messages are sent with `allowed_mentions: { parse: [] }`, so task text cannot ping `@everyone` or roles.
+The bot token and webhook URL are server-only environment variables. They are never sent to the browser; the preview action returns only which delivery path is configured. Messages are sent with `allowed_mentions: { parse: [] }`, so task text cannot ping `@everyone` or roles. The token is shared with the scouting bot, so anyone with Team Hub's server environment can post as that bot.
 
 ## Known gaps
 
