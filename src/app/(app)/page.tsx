@@ -3,12 +3,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { buttonClass } from "@/components/ui/button";
-import { SubteamDot } from "@/components/ui/icons";
 import { EmptyState, SectionHeading } from "@/components/ui/misc";
 import { EventLink } from "@/features/calendar/event-link";
 import { TaskRow } from "@/features/tasks/task-row";
 import { formatDate, relativeDay, todayIn } from "@/lib/dates";
-import { buildOverview, subteamStats } from "@/lib/overview";
+import { buildOverview } from "@/lib/overview";
 import { can } from "@/lib/permissions";
 import { listAllTasks, listProjects, listSubteams, listUpcomingEvents } from "@/server/queries";
 import { requireUser } from "@/server/session";
@@ -23,12 +22,11 @@ export default async function OverviewPage() {
     listUpcomingEvents(actor, 30),
   ]);
   const o = buildOverview(tasks, projects, today, profile.uid);
-  const stats = subteamStats(tasks, today);
 
   if (subteams.length === 0) {
     return (
       <>
-        <PageHeader title="Overview" icon={<House />} meta={formatDate(today, "long")} />
+        <PageHeader title="Home" icon={<House />} meta={formatDate(today, "long")} />
         <div className="mx-auto w-full max-w-3xl px-5 py-10">
           <EmptyState
             title="Team Hub is ready for the season"
@@ -53,34 +51,25 @@ export default async function OverviewPage() {
   const attention = [...o.overdue, ...o.dueSoon];
   return (
     <>
-      <PageHeader title="Overview" icon={<House />} meta={formatDate(today, "long")} />
+      <PageHeader title="Home" icon={<House />} meta={formatDate(today, "long")} />
       <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-8 px-0 py-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:px-5">
         <div className="flex min-w-0 flex-col gap-8">
           <Summary
             items={[
-              ["Open tasks", o.openCount],
               ["Overdue", o.overdue.length, o.overdue.length > 0 ? "danger" : undefined],
-              ["Due in 7 days", o.dueSoon.length],
+              ["Due this week", o.dueSoon.length],
               ["Blocked", o.blocked.length, o.blocked.length > 0 ? "warning" : undefined],
             ]}
           />
 
-          <TaskSection title="Needs attention" empty="Nothing is overdue or due in the next week.">
-            {attention.map((t) => (
+          <TaskSection title="Your tasks" empty="Nothing is assigned to you right now.">
+            {o.mine.map((t) => (
               <TaskRow key={t.id} task={t} showSubteam />
             ))}
           </TaskSection>
 
-          {o.mine.length > 0 && (
-            <TaskSection title="Assigned to you" empty="">
-              {o.mine.map((t) => (
-                <TaskRow key={t.id} task={t} showSubteam />
-              ))}
-            </TaskSection>
-          )}
-
-          <TaskSection title="Recently updated" empty="No tasks yet. Open a subteam board to add the first one.">
-            {o.recent.map((t) => (
+          <TaskSection title="Needs attention" empty="Nothing is overdue or due in the next week.">
+            {attention.map((t) => (
               <TaskRow key={t.id} task={t} showSubteam />
             ))}
           </TaskSection>
@@ -132,27 +121,6 @@ export default async function OverviewPage() {
             )}
           </section>
 
-          <section>
-            <SectionHeading>Subteams</SectionHeading>
-            <ul className="flex flex-col">
-              {subteams.map((s) => {
-                const st = stats[s.id] ?? { open: 0, overdue: 0, completedThisWeek: 0 };
-                return (
-                  <li key={s.id}>
-                    <Link href={`/subteams/${s.id}`} className="-mx-2 flex h-8 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-hover">
-                      <SubteamDot color={s.color} />
-                      <span className="truncate">{s.name}</span>
-                      <span className="tabular ml-auto flex gap-3 text-xs text-fg-3">
-                        {st.overdue > 0 && <span className="text-danger">{st.overdue} overdue</span>}
-                        <span>{st.open} open</span>
-                        <span title="Completed in the last 7 days">{st.completedThisWeek} done</span>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
         </aside>
       </div>
     </>
@@ -161,7 +129,7 @@ export default async function OverviewPage() {
 
 function Summary({ items }: { items: [string, number, ("danger" | "warning")?][] }) {
   return (
-    <dl className="grid grid-cols-2 gap-y-4 px-3 sm:grid-cols-4 md:px-5 lg:px-0">
+    <dl className="grid grid-cols-3 gap-y-4 px-3 md:px-5 lg:px-0">
       {items.map(([label, value, tone]) => (
         <div key={label}>
           <dt className="text-xs text-fg-3">{label}</dt>

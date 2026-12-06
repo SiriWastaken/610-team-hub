@@ -10,7 +10,7 @@ export interface ProjectProgress {
   nextDue: DateString | null;
 }
 
-/** Everything on the Overview page, derived from real task data only. */
+/** Everything on the Home page, derived from real task data only. */
 export function buildOverview(tasks: Task[], projects: Project[], today: DateString, me: string) {
   const open = tasks.filter((t) => t.status !== "completed");
   const soon = addDays(today, 7);
@@ -34,21 +34,8 @@ export function buildOverview(tasks: Task[], projects: Project[], today: DateStr
     overdue: open.filter((t) => isOverdue(t, today)).sort(byDue),
     dueSoon: open.filter((t) => t.dueDate && t.dueDate >= today && t.dueDate <= soon).sort(byDue),
     mine: open.filter((t) => t.assigneeId === me).sort(byDue),
-    recent: [...tasks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8),
     blocked: open.filter((t) => t.status === "blocked"),
     openCount: open.length,
     progress,
   };
-}
-
-export function subteamStats(tasks: Task[], today: DateString): Record<string, { open: number; overdue: number; completedThisWeek: number }> {
-  const weekAgo = addDays(today, -7);
-  const out: Record<string, { open: number; overdue: number; completedThisWeek: number }> = {};
-  for (const t of tasks) {
-    const s = (out[t.subteamId] ??= { open: 0, overdue: 0, completedThisWeek: 0 });
-    if (t.status !== "completed") s.open++;
-    if (isOverdue(t, today)) s.overdue++;
-    if (t.status === "completed" && t.completedAt && new Date(t.completedAt).toISOString().slice(0, 10) >= weekAgo) s.completedThisWeek++;
-  }
-  return out;
 }

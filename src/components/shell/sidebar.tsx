@@ -26,7 +26,7 @@ import { useNavState } from "./nav-state";
 import { useCan, useWorkspace } from "./workspace";
 
 export const NAV = [
-  { href: "/", label: "Overview", icon: House },
+  { href: "/", label: "Home", icon: House },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/timeline", label: "Timeline", icon: ChartGantt },
   { href: "/projects", label: "Projects", icon: FolderKanban },

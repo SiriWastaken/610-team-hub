@@ -81,8 +81,8 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
   await shot(page, "03-board");
 
-  // Overview reflects real data
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Overview" }).click();
+  // Home reflects real data
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home" }).click();
   await expect(page.getByRole("region", { name: "Needs attention" }).or(page.locator("section", { hasText: "Needs attention" })).getByText("Tune swerve module PID")).toBeVisible();
   await expect(page.getByText("Swerve drivetrain").first()).toBeVisible();
   await shot(page, "04-overview");
@@ -142,7 +142,7 @@ test("calendar events can be added and appear on overview", async ({ page }) => 
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Calendar" }).click();
   await page.getByRole("link", { name: "Week" }).click();
   await expect(page.getByRole("button", { name: /Week 1 District Event/ }).first()).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home" }).click();
   await expect(page.getByRole("link", { name: /Week 1 District Event/ })).toBeVisible();
 });
 
