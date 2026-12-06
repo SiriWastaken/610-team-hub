@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor, Invitation, UserProfile } from "@/lib/domain";
-import { assertCan, can, ForbiddenError } from "@/lib/permissions";
+import { assertCan, ForbiddenError } from "@/lib/permissions";
 import { invitationInput, parse, renameInput, roleChangeInput, ValidationError } from "@/lib/validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAdminEmail } from "../admins";
@@ -55,29 +55,34 @@ export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfi
   return admitted ? toUser(await userRef.get()) : null;
 }
 
+/** ADMIN_EMAILS admins who are not mentors themselves cannot touch mentors. */
+function assertNotManagingMentor(actor: Actor, targetRole: unknown, newRole?: string): void {
+  if (actor.role === "mentor" || !actor.admin) return;
+  if (targetRole === "mentor" || newRole === "mentor") throw new ForbiddenError("Only mentors can manage mentors.");
+}
+
 export async function changeRole(actor: Actor, raw: unknown): Promise<void> {
-  assertCan(actor.role, "user:manage");
+  assertCan(actor.role, "user:manage", actor.admin);
   const { uid, role } = parse(roleChangeInput, raw);
   if (uid === actor.uid) throw new ConflictError("You cannot change your own role. Ask another mentor.");
   const ref = col("users").doc(uid);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("User");
+    assertNotManagingMentor(actor, snap.get("role"), role);
     tx.update(ref, { role });
     audit(tx, actor, "user.role", "user", uid, `Changed ${snap.get("displayName")} from ${snap.get("role")} to ${role}`);
   });
 }
 
-/** Mentors can remove anyone else. ADMIN_EMAILS admins can remove (and restore) members only. */
 export async function setUserDisabled(actor: Actor, uid: string, disabled: boolean): Promise<void> {
-  const mentor = can(actor.role, "user:manage");
-  if (!mentor && !actor.admin) throw new ForbiddenError();
+  assertCan(actor.role, "user:manage", actor.admin);
   if (uid === actor.uid) throw new ConflictError("You cannot disable your own account.");
   const ref = col("users").doc(uid);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("User");
-    if (!mentor && snap.get("role") !== "member") throw new ForbiddenError("Admins can remove members only. Ask a mentor.");
+    assertNotManagingMentor(actor, snap.get("role"));
     tx.update(ref, { disabled });
     audit(tx, actor, disabled ? "user.disable" : "user.enable", "user", uid, `${disabled ? "Removed" : "Restored"} access for ${snap.get("displayName")}`);
   });
@@ -98,6 +103,7 @@ export async function renameUser(actor: Actor, raw: unknown): Promise<void> {
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("User");
+    assertNotManagingMentor(actor, snap.get("role"));
     tx.update(ref, { displayName });
     audit(tx, actor, "user.rename", "user", uid, `Renamed ${snap.get("displayName")} to ${displayName}`);
   });
@@ -110,7 +116,7 @@ export async function renameUser(actor: Actor, raw: unknown): Promise<void> {
  * rejoin as a new member; use Remove access to keep someone out.
  */
 export async function deleteUser(actor: Actor, uid: string, confirmName: string): Promise<void> {
-  if (!can(actor.role, "user:manage") && !actor.admin) throw new ForbiddenError();
+  assertCan(actor.role, "user:manage", actor.admin);
   if (uid === actor.uid) throw new ConflictError("You cannot delete your own account.");
   const ref = col("users").doc(uid);
   const snap = await ref.get();

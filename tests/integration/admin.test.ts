@@ -90,19 +90,26 @@ describe("renaming and ADMIN_EMAILS admins", () => {
     await expect(renameUser(mentor, { uid: member.uid, displayName: " " })).rejects.toThrow(/Enter a name/);
   });
 
-  it("gives admins invitations and renaming on top of their role, and nothing more", async () => {
+  it("lets admins do what mentors do, except manage mentors", async () => {
     const admin = { ...exec, admin: true };
+    const s = await createSubteam(admin, sub);
+    await updateSubteam(admin, s.id, { ...sub, name: "Software" });
     await renameUser(admin, { uid: member.uid, displayName: "Renamed by admin" });
-    await createInvitation(admin, { email: "coach@example.test", role: "mentor" });
-    await revokeInvitation(admin, "coach@example.test");
-    await expect(changeRole(admin, { uid: member.uid, role: "executive" })).rejects.toBeInstanceOf(ForbiddenError);
+    await changeRole(admin, { uid: member.uid, role: "executive" });
+    await changeRole(admin, { uid: member.uid, role: "member" });
     await setUserDisabled(admin, member.uid, true);
-    expect((await db().doc(`users/${member.uid}`).get()).get("disabled")).toBe(true);
-    expect(await auditActions()).toContain("user.disable");
-    await expect(setUserDisabled(admin, mentor.uid, true)).rejects.toThrow(/members only/);
-    await expect(setUserDisabled({ ...member, admin: true }, exec.uid, true)).rejects.toThrow(/members only/);
-    await expect(createSubteam(admin, sub)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(listAuditLog(admin)).rejects.toBeInstanceOf(ForbiddenError);
+    await setUserDisabled(admin, member.uid, false);
+    await createInvitation(admin, { email: "coach@example.test", role: "mentor" });
+    await expect(listAuditLog(admin)).resolves.not.toHaveLength(0);
+    // Mentors are off limits.
+    await expect(changeRole(admin, { uid: member.uid, role: "mentor" })).rejects.toThrow(/Only mentors/);
+    await expect(changeRole(admin, { uid: mentor.uid, role: "member" })).rejects.toThrow(/Only mentors/);
+    await expect(setUserDisabled(admin, mentor.uid, true)).rejects.toThrow(/Only mentors/);
+    await expect(renameUser(admin, { uid: mentor.uid, displayName: "x" })).rejects.toThrow(/Only mentors/);
+    await expect(deleteUser(admin, mentor.uid, "mentor")).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await db().doc(`users/${mentor.uid}`).get()).data()).toMatchObject({ role: "mentor", disabled: false, displayName: "mentor" });
+    // A mentor who is also listed is just a mentor.
+    await changeRole({ ...mentor, admin: true }, { uid: exec.uid, role: "mentor" });
   });
 
   it("reads ADMIN_EMAILS on the server: listed emails can sign in and get the admin flag", async () => {

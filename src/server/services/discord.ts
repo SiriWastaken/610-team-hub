@@ -75,7 +75,7 @@ export async function buildSubteamSummary(subteamId: string): Promise<string> {
 }
 
 export async function sendSubteamSummary(actor: Actor, subteamId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
-  assertCan(actor.role, "discord:send");
+  assertCan(actor.role, "discord:send", actor.admin);
   const subteam = await col("subteams").doc(subteamId).get();
   if (!subteam.exists) throw new NotFoundError("Subteam");
   const target = discordTarget(subteam.get("discordChannelId") ?? null);

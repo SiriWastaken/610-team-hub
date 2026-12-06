@@ -13,7 +13,7 @@ async function assertSubteam(subteamId: string | null): Promise<void> {
 }
 
 export async function createProject(actor: Actor, raw: unknown): Promise<Project> {
-  assertCan(actor.role, "project:write");
+  assertCan(actor.role, "project:write", actor.admin);
   const input = parse(projectInput, raw);
   await assertSubteam(input.subteamId);
   const ref = col("projects").doc();
@@ -22,7 +22,7 @@ export async function createProject(actor: Actor, raw: unknown): Promise<Project
 }
 
 export async function updateProject(actor: Actor, projectId: string, raw: unknown): Promise<void> {
-  assertCan(actor.role, "project:write");
+  assertCan(actor.role, "project:write", actor.admin);
   const input = parse(projectInput, raw);
   await assertSubteam(input.subteamId);
   const ref = col("projects").doc(projectId);
@@ -31,7 +31,7 @@ export async function updateProject(actor: Actor, projectId: string, raw: unknow
 }
 
 export async function setProjectArchived(actor: Actor, projectId: string, archived: boolean): Promise<void> {
-  assertCan(actor.role, "project:write");
+  assertCan(actor.role, "project:write", actor.admin);
   const ref = col("projects").doc(projectId);
   if (!(await ref.get()).exists) throw new NotFoundError("Project");
   await ref.update({ archived, updatedAt: now() });
@@ -39,7 +39,7 @@ export async function setProjectArchived(actor: Actor, projectId: string, archiv
 
 /** Deletes the project and detaches its tasks. Tasks themselves are kept. */
 export async function deleteProject(actor: Actor, projectId: string): Promise<void> {
-  assertCan(actor.role, "project:write");
+  assertCan(actor.role, "project:write", actor.admin);
   const ref = col("projects").doc(projectId);
   const snap = await ref.get();
   if (!snap.exists) throw new NotFoundError("Project");

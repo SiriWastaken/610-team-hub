@@ -20,13 +20,13 @@ export default async function SubteamPage({ params }: PageProps<"/subteams/[subt
   const { actor } = await requireUser();
   const subteam = await getSubteam(actor, (await params).subteamId);
   if (!subteam) notFound();
-  const canWrite = can(actor.role, "task:write");
+  const canWrite = can(actor.role, "task:write", actor.admin);
 
   return (
     <>
       <PageHeader title={subteam.name} icon={<SubteamDot color={subteam.color} className="size-2.5" />} meta={subteam.description}>
         {canWrite && <DiscordShareButton subteamId={subteam.id} subteamName={subteam.name} />}
-        {can(actor.role, "task:create") && <NewTaskButton defaults={{ subteamId: subteam.id }} />}
+        {can(actor.role, "task:create", actor.admin) && <NewTaskButton defaults={{ subteamId: subteam.id }} />}
       </PageHeader>
       <TaskBoard subteamId={subteam.id} initialView={(await cookies()).get("task-view")?.value === "list" ? "list" : "board"} />
     </>

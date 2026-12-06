@@ -17,7 +17,7 @@ export function slugify(name: string): string {
 }
 
 export async function createSubteam(actor: Actor, raw: unknown): Promise<Subteam> {
-  assertCan(actor.role, "subteam:manage");
+  assertCan(actor.role, "subteam:manage", actor.admin);
   const input = parse(subteamInput, raw);
   const id = slugify(input.name);
   if (!id) throw new ValidationError("Use letters or numbers in the name", { name: "Use letters or numbers in the name" });
@@ -32,7 +32,7 @@ export async function createSubteam(actor: Actor, raw: unknown): Promise<Subteam
 }
 
 export async function updateSubteam(actor: Actor, subteamId: string, raw: unknown): Promise<void> {
-  assertCan(actor.role, "subteam:manage");
+  assertCan(actor.role, "subteam:manage", actor.admin);
   const input = parse(subteamInput, raw);
   const ref = col("subteams").doc(subteamId);
   await db().runTransaction(async (tx) => {
@@ -47,7 +47,7 @@ export async function updateSubteam(actor: Actor, subteamId: string, raw: unknow
  * retype the subteam's name, so the action cannot be triggered by a stray click or a forged request.
  */
 export async function deleteSubteam(actor: Actor, subteamId: string, confirmName: string): Promise<void> {
-  assertCan(actor.role, "subteam:delete");
+  assertCan(actor.role, "subteam:delete", actor.admin);
   const ref = col("subteams").doc(subteamId);
   const snap = await ref.get();
   if (!snap.exists) throw new NotFoundError("Subteam");

@@ -17,7 +17,7 @@ export default async function JournalIndex() {
       <EmptyState
         title="No journal entries yet"
         body="Use the journal for daily build notes, meeting notes, and decisions. Entries are dated and saved automatically as you write."
-        action={can(actor.role, "journal:write") && <NewEntryButton variant="primary" />}
+        action={can(actor.role, "journal:write", actor.admin) && <NewEntryButton variant="primary" />}
       />
     </div>
   );

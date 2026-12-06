@@ -17,11 +17,9 @@ describe("permissions", () => {
   it("orders member < executive < mentor", () => {
     expect(can("member", "task:write")).toBe(false);
     expect(can("executive", "task:write")).toBe(true);
-    // ADMIN_EMAILS extras add exactly invitations and renaming.
-    expect(can("member", "invitation:manage", true)).toBe(true);
-    expect(can("member", "user:rename", true)).toBe(true);
-    expect(can("member", "user:manage", true)).toBe(false);
-    expect(can("executive", "subteam:manage", true)).toBe(false);
+    // ADMIN_EMAILS admins pass every permission check; the mentor carve-out lives in the user services.
+    expect(can("member", "subteam:delete", true)).toBe(true);
+    expect(can("executive", "audit:read", true)).toBe(true);
     expect(can("executive", "subteam:delete")).toBe(false);
     expect(can("executive", "user:manage")).toBe(false);
     expect(can("mentor", "user:manage")).toBe(true);

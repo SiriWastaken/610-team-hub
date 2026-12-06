@@ -52,6 +52,8 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
   const { me } = useWorkspace();
   const { pending, run } = useRun();
   const canManage = useCan("user:manage");
+  // ADMIN_EMAILS admins who are not mentors cannot manage mentors (the server enforces this too).
+  const adminOnly = me.admin && me.role !== "mentor";
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<UserProfile | null>(null);
   return (
@@ -91,6 +93,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                 <p className="flex items-center gap-1 truncate text-sm font-medium">
                   {u.displayName}
                   {u.uid === me.uid && <span className="font-normal text-fg-3">(you)</span>}
+                  {!(adminOnly && u.role === "mentor") && (
                   <button
                     type="button"
                     aria-label={`Rename ${u.displayName}`}
@@ -99,6 +102,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                   >
                     <Pencil className="size-3.5" />
                   </button>
+                  )}
                 </p>
               )}
               <p className="truncate text-xs text-fg-3">
@@ -106,20 +110,8 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                 {u.lastLoginAt ? `, last signed in ${formatTimestamp(u.lastLoginAt)}` : ""}
               </p>
             </div>
-            {u.uid === me.uid || !canManage ? (
-              <>
-                <span className="text-sm text-fg-2">{ROLE_LABELS[u.role]}</span>
-                {u.uid !== me.uid && me.admin && u.role === "member" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() => run(() => setUserDisabledAction(u.uid, !u.disabled), u.disabled ? "Access restored" : "Access removed")}
-                  >
-                    {u.disabled ? "Restore" : "Remove access"}
-                  </Button>
-                )}
-              </>
+            {u.uid === me.uid || !canManage || (adminOnly && u.role === "mentor") ? (
+              <span className="text-sm text-fg-2">{ROLE_LABELS[u.role]}</span>
             ) : (
               <>
                 <Select
@@ -129,7 +121,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                   onChange={(e) => run(() => changeRoleAction(u.uid, e.target.value), `${u.displayName} is now ${ROLE_LABELS[e.target.value as Role]}`)}
                   className="h-7 w-32 text-sm"
                 >
-                  {ROLES.map((r) => (
+                  {ROLES.filter((r) => !adminOnly || r !== "mentor").map((r) => (
                     <option key={r} value={r}>
                       {ROLE_LABELS[r]}
                     </option>
@@ -145,7 +137,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                 </Button>
               </>
             )}
-            {u.uid !== me.uid && u.role === "member" && (canManage || me.admin) && (
+            {u.uid !== me.uid && u.role === "member" && canManage && (
               <Button size="sm" variant="ghost" className="text-danger" aria-label={`Delete ${u.displayName}`} onClick={() => setDeleting(u)}>
                 <Trash2 />
               </Button>

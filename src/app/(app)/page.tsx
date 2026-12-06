@@ -31,12 +31,12 @@ export default async function OverviewPage() {
           <EmptyState
             title="Team Hub is ready for the season"
             body={
-              can(actor.role, "subteam:manage")
+              can(actor.role, "subteam:manage", actor.admin)
                 ? "Start by creating Team 610's subteams, such as Mechanical, Electrical, Programming, and Business. Each subteam gets its own task board, and everything else builds on them."
                 : "A mentor still needs to set up the subteams. Once they do, task boards, deadlines, and the calendar will appear here."
             }
             action={
-              can(actor.role, "subteam:manage") && (
+              can(actor.role, "subteam:manage", actor.admin) && (
                 <Link href="/admin#subteams" className={buttonClass("primary", "sm")}>
                   Set up subteams
                 </Link>

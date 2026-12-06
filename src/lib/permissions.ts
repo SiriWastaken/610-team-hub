@@ -28,13 +28,12 @@ const REQUIRED_ROLE = {
 export type Permission = keyof typeof REQUIRED_ROLE;
 
 /**
- * Accounts listed in ADMIN_EMAILS get these on top of their role: the Admin page, invitations (any role,
- * mentor included) and renaming. Nothing else; role changes and removing access stay with mentors.
+ * Accounts listed in ADMIN_EMAILS can do everything a mentor can, except manage mentors: services in
+ * src/server/services/users.ts refuse to let an admin who is not a mentor promote to, demote, remove or
+ * delete a mentor.
  */
-const ADMIN_EXTRAS: readonly Permission[] = ["invitation:manage", "user:rename"];
-
 export function can(role: Role, permission: Permission, admin = false): boolean {
-  return RANK[role] >= RANK[REQUIRED_ROLE[permission]] || (admin && ADMIN_EXTRAS.includes(permission));
+  return RANK[admin ? "mentor" : role] >= RANK[REQUIRED_ROLE[permission]];
 }
 
 export class ForbiddenError extends Error {

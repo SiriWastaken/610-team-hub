@@ -12,7 +12,7 @@ export default async function JournalLayout({ children }: LayoutProps<"/journal"
   return (
     <>
       <PageHeader title="Journal" icon={<NotebookPen />}>
-        {can(actor.role, "journal:write") && <NewEntryButton />}
+        {can(actor.role, "journal:write", actor.admin) && <NewEntryButton />}
       </PageHeader>
       <div className="flex min-h-0 flex-1">
         <JournalList entries={entries} />

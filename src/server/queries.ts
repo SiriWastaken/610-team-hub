@@ -85,7 +85,7 @@ export async function listInvitations(actor: Actor) {
 }
 
 export async function listAuditLog(actor: Actor, limit = 100) {
-  assertCan(actor.role, "audit:read");
+  assertCan(actor.role, "audit:read", actor.admin);
   const snap = await col("auditLogs").orderBy("createdAt", "desc").limit(limit).get();
   return snap.docs.map(toAudit);
 }

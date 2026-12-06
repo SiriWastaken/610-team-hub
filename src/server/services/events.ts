@@ -14,7 +14,7 @@ async function parseEvent(raw: unknown) {
 }
 
 export async function createEvent(actor: Actor, raw: unknown): Promise<TeamEvent> {
-  assertCan(actor.role, "event:write");
+  assertCan(actor.role, "event:write", actor.admin);
   const input = await parseEvent(raw);
   const ref = col("events").doc();
   await ref.set({ ...input, createdBy: actor.uid, createdAt: now(), updatedAt: now() });
@@ -22,7 +22,7 @@ export async function createEvent(actor: Actor, raw: unknown): Promise<TeamEvent
 }
 
 export async function updateEvent(actor: Actor, eventId: string, raw: unknown): Promise<void> {
-  assertCan(actor.role, "event:write");
+  assertCan(actor.role, "event:write", actor.admin);
   const input = await parseEvent(raw);
   const ref = col("events").doc(eventId);
   if (!(await ref.get()).exists) throw new NotFoundError("Event");
@@ -30,7 +30,7 @@ export async function updateEvent(actor: Actor, eventId: string, raw: unknown): 
 }
 
 export async function deleteEvent(actor: Actor, eventId: string): Promise<void> {
-  assertCan(actor.role, "event:write");
+  assertCan(actor.role, "event:write", actor.admin);
   const ref = col("events").doc(eventId);
   if (!(await ref.get()).exists) throw new NotFoundError("Event");
   await ref.delete();

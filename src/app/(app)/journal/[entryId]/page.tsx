@@ -13,5 +13,5 @@ export default async function JournalEntryPage({ params }: PageProps<"/journal/[
   if (!entry) notFound();
   const users = await listUsers(actor);
   const author = users.find((u) => u.uid === entry.authorId)?.displayName ?? "a former member";
-  return <JournalEditor key={entry.id} entry={entry} author={author} canEdit={can(actor.role, "journal:write")} />;
+  return <JournalEditor key={entry.id} entry={entry} author={author} canEdit={can(actor.role, "journal:write", actor.admin)} />;
 }

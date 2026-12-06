@@ -36,10 +36,10 @@ function statusFields(status: TaskStatus, previous?: TaskStatus) {
 }
 
 export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
-  assertCan(actor.role, "task:create");
+  assertCan(actor.role, "task:create", actor.admin);
   const input = parse(taskInput, raw);
   // Members may put only themselves on a new card.
-  if (!can(actor.role, "task:write") && input.assigneeIds.some((id) => id !== actor.uid)) {
+  if (!can(actor.role, "task:write", actor.admin) && input.assigneeIds.some((id) => id !== actor.uid)) {
     throw new ForbiddenError("Members can add only themselves to a task.");
   }
   await assertReferences(input);
@@ -66,7 +66,7 @@ const EDITABLE = Object.keys(taskFields.shape) as (keyof TaskInput)[];
  * overwrite each other. The merged task is validated as a whole before anything is written.
  */
 export async function updateTask(actor: Actor, taskId: string, raw: unknown): Promise<Task> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:write", actor.admin);
   if (typeof raw !== "object" || raw === null) throw new ValidationError("Nothing to update", {});
   const patch = Object.fromEntries(Object.entries(raw).filter(([k, v]) => EDITABLE.includes(k as keyof TaskInput) && v !== undefined));
   const ref = col("tasks").doc(taskId);
@@ -90,7 +90,7 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
 
 /** Puts the caller on the card. Members can do this; taking people off needs task:write. */
 export async function joinTask(actor: Actor, taskId: string): Promise<void> {
-  assertCan(actor.role, "task:join");
+  assertCan(actor.role, "task:join", actor.admin);
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -103,7 +103,7 @@ export async function joinTask(actor: Actor, taskId: string): Promise<void> {
 }
 
 export async function setTaskStatus(actor: Actor, raw: unknown): Promise<void> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:write", actor.admin);
   const { taskId, status, order } = parse(taskStatusInput, raw);
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
@@ -114,7 +114,7 @@ export async function setTaskStatus(actor: Actor, raw: unknown): Promise<void> {
 }
 
 export async function deleteTask(actor: Actor, taskId: string): Promise<void> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:write", actor.admin);
   const ref = col("tasks").doc(taskId);
   const snap = await ref.get();
   if (!snap.exists) throw new NotFoundError("Task");
@@ -150,7 +150,7 @@ export async function listComments(_actor: Actor, taskId: string): Promise<TaskC
 }
 
 export async function addComment(actor: Actor, taskId: string, raw: unknown): Promise<void> {
-  assertCan(actor.role, "comment:write");
+  assertCan(actor.role, "comment:write", actor.admin);
   const { body } = parse(commentInput, raw);
   const task = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
@@ -166,7 +166,7 @@ export async function deleteComment(actor: Actor, taskId: string, commentId: str
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Comment");
-    if (snap.get("authorId") !== actor.uid && !can(actor.role, "comment:moderate")) {
+    if (snap.get("authorId") !== actor.uid && !can(actor.role, "comment:moderate", actor.admin)) {
       throw new ForbiddenError("Only the author or a mentor can delete this comment.");
     }
     tx.delete(ref);
@@ -184,7 +184,7 @@ export function attachmentKind(url: string): Attachment["kind"] {
 }
 
 export async function addAttachment(actor: Actor, taskId: string, raw: unknown): Promise<void> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:write", actor.admin);
   const { url, title } = parse(attachmentInput, raw);
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
@@ -205,7 +205,7 @@ export async function addAttachment(actor: Actor, taskId: string, raw: unknown):
 }
 
 export async function removeAttachment(actor: Actor, taskId: string, attachmentId: string): Promise<void> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:write", actor.admin);
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
