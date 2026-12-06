@@ -40,6 +40,7 @@ type Override = { status: TaskStatus; order: number; base: number };
 export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: string; initialView?: View }) {
   const ws = useWorkspace();
   const canEdit = useCan("task:write");
+  const canCreate = useCan("task:create");
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [mine, setMine] = useState(false);
@@ -83,7 +84,7 @@ export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: str
   };
 
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canCreate) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === "n" || e.key === "c") && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e)) {
         e.preventDefault();
@@ -93,7 +94,7 @@ export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: str
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canEdit]);
+  }, [canCreate]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -140,20 +141,21 @@ export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: str
         </div>
       </div>
 
-      {tasks.length === 0 && !canEdit ? (
+      {tasks.length === 0 && !canCreate ? (
         <EmptyState className="px-3 md:px-5" title="No tasks on this board yet" body="Executives add tasks here. Check back later." />
       ) : view === "board" ? (
         <Board
           tasks={visible}
           subteamId={subteamId}
           canEdit={canEdit}
+          canCreate={canCreate}
           composer={composer}
           setComposer={setComposer}
           onMove={move}
           onToggleDone={toggleDone}
         />
       ) : (
-        <ListView tasks={sortTasks(visible, "due")} subteamId={subteamId} canEdit={canEdit} />
+        <ListView tasks={sortTasks(visible, "due")} subteamId={subteamId} canCreate={canCreate} />
       )}
     </div>
   );
@@ -163,6 +165,7 @@ function Board({
   tasks,
   subteamId,
   canEdit,
+  canCreate,
   composer,
   setComposer,
   onMove,
@@ -171,6 +174,7 @@ function Board({
   tasks: Task[];
   subteamId: string;
   canEdit: boolean;
+  canCreate: boolean;
   composer: ComposerAt | null;
   setComposer: (c: ComposerAt | null) => void;
   onMove: (task: Task, status: TaskStatus, order: number) => void;
@@ -213,7 +217,7 @@ function Board({
         column.forEach((t, i) => {
           if (dropIndex === i) items.push(<DropLine key="drop" />);
           if (composerIndex === i) items.push(composerEl);
-          else if (canEdit && !dragging) items.push(<Gap key={`gap-${t.id}`} onClick={() => setComposer({ status, after: afterIndex(i) })} />);
+          else if (canCreate && !dragging) items.push(<Gap key={`gap-${t.id}`} onClick={() => setComposer({ status, after: afterIndex(i) })} />);
           items.push(
             <Card
               key={t.id}
@@ -262,7 +266,7 @@ function Board({
               <StatusIcon status={status} />
               {STATUS_LABELS[status]}
               <span className="tabular text-fg-3">{count}</span>
-              {canEdit && (
+              {canCreate && (
                 <button
                   type="button"
                   aria-label={`Add task to top of ${STATUS_LABELS[status]}`}
@@ -274,7 +278,7 @@ function Board({
               )}
             </h2>
             <ul className="scroll-quiet flex min-h-2 flex-col overflow-y-auto px-1.5">{items}</ul>
-            {canEdit && composerIndex === null ? (
+            {canCreate && composerIndex === null ? (
               <button
                 type="button"
                 onClick={() => setComposer({ status, after: afterIndex(column.length) })}
@@ -380,11 +384,11 @@ function Card({
   );
 }
 
-function ListView({ tasks, subteamId, canEdit }: { tasks: Task[]; subteamId: string; canEdit: boolean }) {
+function ListView({ tasks, subteamId, canCreate }: { tasks: Task[]; subteamId: string; canCreate: boolean }) {
   const [showDone, setShowDone] = useState(false);
   return (
     <div>
-      {canEdit && <QuickAdd subteamId={subteamId} className="border-b border-line px-1.5 py-1 md:px-3.5" />}
+      {canCreate && <QuickAdd subteamId={subteamId} className="border-b border-line px-1.5 py-1 md:px-3.5" />}
       {LIST_ORDER.map((status) => {
         const rows = tasks.filter((t) => t.status === status);
         if (rows.length === 0) return null;

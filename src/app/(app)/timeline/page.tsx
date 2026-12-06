@@ -14,7 +14,7 @@ export default async function TimelinePage({ searchParams }: PageProps<"/timelin
   return (
     <>
       <PageHeader title="Timeline" icon={<ChartGantt />}>
-        {can(actor.role, "task:write") && <NewTaskButton />}
+        {can(actor.role, "task:create") && <NewTaskButton />}
       </PageHeader>
       <TimelineView initialProject={typeof project === "string" ? project : null} />
     </>

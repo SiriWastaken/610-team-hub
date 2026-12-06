@@ -36,8 +36,12 @@ function statusFields(status: TaskStatus, previous?: TaskStatus) {
 }
 
 export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
-  assertCan(actor.role, "task:write");
+  assertCan(actor.role, "task:create");
   const input = parse(taskInput, raw);
+  // Members may put only themselves on a new card.
+  if (!can(actor.role, "task:write") && input.assigneeIds.some((id) => id !== actor.uid)) {
+    throw new ForbiddenError("Members can add only themselves to a task.");
+  }
   await assertReferences(input);
   const ref = col("tasks").doc();
   await ref.set({
@@ -82,6 +86,20 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
     });
   });
   return toTask(await ref.get());
+}
+
+/** Puts the caller on the card. Members can do this; taking people off needs task:write. */
+export async function joinTask(actor: Actor, taskId: string): Promise<void> {
+  assertCan(actor.role, "task:join");
+  const ref = col("tasks").doc(taskId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Task");
+    const ids = toTask(snap).assigneeIds;
+    if (ids.includes(actor.uid)) return;
+    if (ids.length >= 10) throw new ValidationError("A task can have up to 10 members", {});
+    tx.update(ref, { assigneeIds: [...ids, actor.uid], assigneeId: FieldValue.delete(), updatedBy: actor.uid, updatedAt: now() });
+  });
 }
 
 export async function setTaskStatus(actor: Actor, raw: unknown): Promise<void> {

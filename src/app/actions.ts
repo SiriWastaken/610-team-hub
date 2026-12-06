@@ -16,6 +16,7 @@ import {
   createTask,
   deleteComment,
   deleteTask,
+  joinTask,
   listComments,
   removeAttachment,
   setTaskStatus,
@@ -30,6 +31,7 @@ export const createTaskAction = async (input: unknown) => runAction((a) => creat
 export const updateTaskAction = async (id: string, input: unknown) => runAction((a) => updateTask(a, id, input).then(() => null));
 export const setTaskStatusAction = async (taskId: string, status: string, order?: number) =>
   runAction((a) => setTaskStatus(a, { taskId, status, order }));
+export const joinTaskAction = async (id: string) => runAction((a) => joinTask(a, id));
 export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
 /** Saves only the fields passed, for edit-in-place on the card. */
 export const listCommentsAction = async (taskId: string) => runAction((a) => listComments(a, taskId), { refresh: false });

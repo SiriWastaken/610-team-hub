@@ -17,6 +17,7 @@ import {
   createTaskAction,
   deleteCommentAction,
   deleteTaskAction,
+  joinTaskAction,
   listCommentsAction,
   removeAttachmentAction,
   setTaskStatusAction,
@@ -144,6 +145,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   const ws = useWorkspace();
   const toast = useToast();
   const canEdit = useCan("task:write");
+  const canJoin = useCan("task:join");
   const [, startTransition] = useTransition();
   const [task, apply] = useOptimistic(serverTask, (t, p: Patch) => ({ ...t, ...p }));
   const subteam = ws.lookup.subteam(task.subteamId);
@@ -184,7 +186,12 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
       </div>
       <div className="mt-5 flex flex-col gap-6 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <Members task={task} canEdit={canEdit} onChange={(assigneeIds) => save({ assigneeIds })} />
+          <Members
+            task={task}
+            canEdit={canEdit}
+            onChange={(assigneeIds) => save({ assigneeIds })}
+            onJoin={canJoin ? () => save({ assigneeIds: [...task.assigneeIds, ws.me.uid] }, () => joinTaskAction(task.id)) : undefined}
+          />
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
           <Attachments task={task} canEdit={canEdit} />
           <Comments task={task} />
@@ -301,7 +308,17 @@ function SectionTitle({ icon, children, action }: { icon: ReactNode; children: R
   );
 }
 
-function Members({ task, canEdit, onChange }: { task: Task; canEdit: boolean; onChange: (ids: string[]) => void }) {
+function Members({
+  task,
+  canEdit,
+  onChange,
+  onJoin,
+}: {
+  task: Task;
+  canEdit: boolean;
+  onChange: (ids: string[]) => void;
+  onJoin?: () => void;
+}) {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -324,7 +341,17 @@ function Members({ task, canEdit, onChange }: { task: Task; canEdit: boolean; on
             </span>
           );
         })}
-        {task.assigneeIds.length === 0 && !canEdit && <span className="text-sm text-fg-3">No one yet</span>}
+        {task.assigneeIds.length === 0 && !canEdit && !onJoin && <span className="text-sm text-fg-3">No one yet</span>}
+        {!canEdit && onJoin && !task.assigneeIds.includes(ws.me.uid) && (
+          <button
+            type="button"
+            onClick={onJoin}
+            className="flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-2.5 text-sm text-fg-2 hover:bg-hover hover:text-fg"
+          >
+            <UserPlus className="size-3.5" />
+            Join
+          </button>
+        )}
         {canEdit && (
           <button
             type="button"

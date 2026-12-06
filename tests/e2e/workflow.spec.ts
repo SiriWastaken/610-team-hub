@@ -214,11 +214,10 @@ test("Discord share builds a summary and the copy fallback works", async ({ page
   await shot(page, "08-discord");
 });
 
-test("members can view everything but change nothing", async ({ page }) => {
+test("members add tasks and join them, and change nothing else", async ({ page }) => {
   await login(page, "member");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
   await expect(page.getByLabel("Status of Write three-piece auto")).toHaveCount(0);
   await page.getByRole("button", { name: "Write three-piece auto" }).click();
@@ -228,14 +227,22 @@ test("members can view everything but change nothing", async ({ page }) => {
   await expect(card.getByLabel("Due date")).toBeDisabled();
   await expect(card.getByRole("button", { name: "Add members" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Delete task" })).toHaveCount(0);
+  // They can put themselves on a card, but there is no way to take anyone off.
+  await card.getByRole("button", { name: "Join" }).click();
+  await expect(card.getByRole("button", { name: "Join" })).toHaveCount(0);
+  await expect(card.getByText("member", { exact: true })).toBeVisible();
   await card.getByLabel("Write a comment").fill("I can help Thursday.");
   await page.keyboard.press("Enter");
   await expect(card.getByText("I can help Thursday.")).toBeVisible();
   await card.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(card.getByText("I can help Thursday.")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  // And they can add cards.
   await page.keyboard.press("c");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.type("Bring laptop chargers");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Not started" }).getByRole("button", { name: /Bring laptop chargers/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.goto("/journal");
   await expect(page.getByRole("heading", { name: "Build session notes" })).toBeVisible();

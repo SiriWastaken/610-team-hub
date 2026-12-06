@@ -9,6 +9,7 @@ import {
   createTask,
   deleteComment,
   deleteTask,
+  joinTask,
   listComments,
   removeAttachment,
   setTaskStatus,
@@ -33,9 +34,16 @@ describe("task creation", () => {
     await expect(createTask(mentor, base())).resolves.toBeDefined();
   });
 
-  it("rejects members", async () => {
-    await expect(createTask(member, base())).rejects.toBeInstanceOf(ForbiddenError);
-    expect((await db().collection("tasks").get()).size).toBe(0);
+  it("lets members add tasks and join them, but not assign or remove anyone else", async () => {
+    const mine = await createTask(member, { ...base(), assigneeIds: [member.uid] });
+    expect(mine.assigneeIds).toEqual([member.uid]);
+    await expect(createTask(member, { ...base(), assigneeIds: [exec.uid] })).rejects.toBeInstanceOf(ForbiddenError);
+    const t = await createTask(exec, { ...base(), assigneeIds: [exec.uid] });
+    await joinTask(member, t.id);
+    await joinTask(member, t.id); // joining twice changes nothing
+    expect((await db().doc(`tasks/${t.id}`).get()).get("assigneeIds")).toEqual([exec.uid, member.uid]);
+    await expect(updateTask(member, t.id, { assigneeIds: [member.uid] })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await db().collection("tasks").get()).size).toBe(2);
   });
 
   it("validates input", async () => {
