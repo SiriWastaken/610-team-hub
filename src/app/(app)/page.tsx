@@ -103,7 +103,7 @@ export default async function OverviewPage() {
               <ul className="flex flex-col gap-3 pt-1">
                 {o.progress.slice(0, 6).map((p) => (
                   <li key={p.project.id}>
-                    <Link href={`/timeline?project=${p.project.id}`} className="group block">
+                    <Link href={`/timeline#project-${p.project.id}`} className="group block">
                       <div className="flex items-baseline justify-between gap-2 text-sm">
                         <span className="truncate group-hover:underline">{p.project.name}</span>
                         <span className="tabular shrink-0 text-xs text-fg-3">

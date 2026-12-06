@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useWorkspace } from "@/components/shell/workspace";
+import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Select } from "@/components/ui/field";
@@ -10,7 +10,7 @@ import { StatusIcon } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/misc";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { addDays, dayOfWeek, diffDays, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
-import { buildGantt, type GanttBar } from "@/lib/gantt";
+import { barLabel, buildGantt, type GanttBar } from "@/lib/gantt";
 
 const ZOOMS = {
   weeks: { label: "Weeks", dayWidth: 36, days: 42, step: 7 },
@@ -21,20 +21,20 @@ type Zoom = keyof typeof ZOOMS;
 const ROW = 32;
 const HEADER = 44;
 
-export function TimelineView({ initialProject }: { initialProject: string | null }) {
+/** Every project at once, grouped; the subteam filter and zoom sit at the top right. */
+export function TimelineView() {
   const ws = useWorkspace();
-  const { openTask } = useTaskDialog();
+  const { openTask, newTask } = useTaskDialog();
+  const canCreate = useCan("task:create");
   const [zoom, setZoom] = useState<Zoom>("weeks");
   const [from, setFrom] = useState(() => addDays(startOfWeek(ws.today), -7));
   const [subteam, setSubteam] = useState("all");
-  const [project, setProject] = useState(initialProject ?? "all");
   const [hideDone, setHideDone] = useState(false);
   const z = ZOOMS[zoom];
 
   const tasks = ws.tasks.filter(
     (t) =>
       (subteam === "all" || t.subteamId === subteam) &&
-      (project === "all" || t.projectId === project) &&
       (!hideDone || t.status !== "completed"),
   );
   const layout = useMemo(() => buildGantt(tasks, ws.projects, from, z.days, ws.today), [tasks, ws.projects, from, z.days, ws.today]);
@@ -61,19 +61,11 @@ export function TimelineView({ initialProject }: { initialProject: string | null
           {formatDate(from)} to {formatDate(addDays(from, z.days - 1))}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)} className="h-7 w-auto text-sm">
+          <Select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)} className="h-7 w-auto max-w-48 text-sm">
             <option value="all">All subteams</option>
             {ws.subteams.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-7 w-auto text-sm">
-            <option value="all">All projects</option>
-            {ws.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
               </option>
             ))}
           </Select>
@@ -115,8 +107,23 @@ export function TimelineView({ initialProject }: { initialProject: string | null
               <div style={{ height: HEADER }} className="border-b border-line" />
               {layout.groups.map((g) => (
                 <div key={g.id}>
-                  <div style={{ height: ROW }} className="flex items-center border-b border-line bg-sidebar px-3 text-xs font-semibold text-fg-2">
+                  <div
+                    id={`project-${g.id}`}
+                    style={{ height: ROW }}
+                    className="group/row flex scroll-mt-12 items-center border-b border-line bg-sidebar pr-1 pl-3 text-xs font-semibold text-fg-2"
+                  >
                     <span className="truncate">{g.name}</span>
+                    {canCreate && (
+                      <button
+                        type="button"
+                        aria-label={`Add task to ${g.name}`}
+                        title="Add task"
+                        onClick={() => newTask({ projectId: g.id === "none" ? undefined : g.id, subteamId: subteam === "all" ? undefined : subteam })}
+                        className="ml-auto grid size-6 shrink-0 place-items-center rounded text-fg-3 hover:bg-active hover:text-fg"
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    )}
                   </div>
                   {g.bars.map((b) => (
                     <button
@@ -211,49 +218,77 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
   const color = `var(--sub-${ws.lookup.subteam(bar.task.subteamId)?.color ?? "slate"})`;
   const done = bar.task.status === "completed";
   const top = bar.row * ROW + 7;
-  const label = `${bar.task.title}, ${bar.task.startDate ? `${formatDate(bar.task.startDate)} to ` : ""}${bar.task.dueDate ? `due ${formatDate(bar.task.dueDate)}` : ""}${bar.overdue ? ", overdue" : ""}${done ? ", completed" : ""}`;
+  const s = bar.task.startDate;
+  const d = bar.task.dueDate;
+  const dates = s && d && s !== d ? `${formatDate(s)} to ${formatDate(d)}` : s && d ? formatDate(d) : d ? `due ${formatDate(d)}` : `starts ${formatDate(s!)}`;
+  const label = `${bar.task.title}, ${dates}${bar.overdue ? ", overdue" : ""}${done ? ", completed" : ""}`;
+  // Titles that do not fit sit to the right of the bar, where nothing else is drawn on that row.
+  const outside = (left: number, fontSize = 11) => (
+    <span
+      aria-hidden
+      className={cn("pointer-events-none absolute z-[3] truncate font-medium whitespace-nowrap", done ? "text-fg-3" : "text-fg-2")}
+      style={{ left, top, height: ROW - 14, lineHeight: `${ROW - 14}px`, fontSize, maxWidth: 320 }}
+    >
+      {bar.task.title}
+    </span>
+  );
 
   if (bar.milestone) {
     const size = 14;
+    const x = bar.start * dayWidth + dayWidth / 2;
     return (
+      <>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={label}
+          title={label}
+          className="absolute z-[3] rotate-45 rounded-[2px] border-2 transition-transform hover:scale-110"
+          style={{
+            left: x - size / 2,
+            top: top + 2,
+            width: size,
+            height: size,
+            borderColor: bar.overdue ? "var(--danger)" : color,
+            background: done ? color : bar.overdue ? "var(--danger-soft)" : "var(--surface)",
+          }}
+        />
+        {outside(x + size / 2 + 6)}
+      </>
+    );
+  }
+  const left = bar.start * dayWidth + 1;
+  const width = (bar.end - bar.start + 1) * dayWidth - 2;
+  const fit = barLabel(bar.task.title, width - (done ? 14 : 0));
+  return (
+    <>
       <button
         type="button"
         onClick={onOpen}
         aria-label={label}
         title={label}
-        className="absolute z-[3] rotate-45 rounded-[2px] border-2 transition-transform hover:scale-110"
-        style={{
-          left: bar.start * dayWidth + dayWidth / 2 - size / 2,
-          top: top + 2,
-          width: size,
-          height: size,
-          borderColor: bar.overdue ? "var(--danger)" : color,
-          background: done ? color : bar.overdue ? "var(--danger-soft)" : "var(--surface)",
-        }}
-      />
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={label}
-      title={label}
-      className={cn(
-        "absolute z-[3] flex items-center gap-1 overflow-hidden px-1.5 text-left text-2xs font-medium text-white transition-[filter] hover:brightness-110",
-        bar.clippedStart ? "rounded-l-none" : "rounded-l-[5px]",
-        bar.clippedEnd ? "rounded-r-none" : "rounded-r-[5px]",
-        done && "opacity-55",
-        bar.overdue && "ring-2 ring-danger ring-offset-1 ring-offset-canvas",
-      )}
-      style={{ left: bar.start * dayWidth + 1, width: (bar.end - bar.start + 1) * dayWidth - 2, top, height: ROW - 14, background: color }}
-    >
-      {done && <Check className="size-3 shrink-0" />}
-      {dayWidth * (bar.end - bar.start + 1) > 80 && <span className="truncate">{bar.task.title}</span>}
-    </button>
+        className={cn(
+          "absolute z-[3] flex items-center gap-1 overflow-hidden px-1.5 text-left font-medium text-white transition-[filter] hover:brightness-110",
+          bar.clippedStart ? "rounded-l-none" : "rounded-l-[5px]",
+          bar.clippedEnd ? "rounded-r-none" : "rounded-r-[5px]",
+          done && "opacity-55",
+          bar.overdue && "ring-2 ring-danger ring-offset-1 ring-offset-canvas",
+        )}
+        style={{ left, width, top, height: ROW - 14, background: color, fontSize: fit.fontSize }}
+      >
+        {done && <Check className="size-3 shrink-0" />}
+        {fit.inside && <span className="truncate">{bar.task.title}</span>}
+      </button>
+      {!fit.inside && outside(left + width + 6)}
+    </>
   );
 }
 
+/**
+ * Finish-to-start arrows from a task to the ones waiting on it. When the next task starts before the
+ * first one ends, the line steps out and back so the arrowhead still meets the start of the bar.
+ * A dependency that ends on or after its dependent's start is a scheduling conflict and is drawn in red.
+ */
 function Dependencies({
   layout,
   dayWidth,
@@ -266,29 +301,44 @@ function Dependencies({
   height: number;
 }) {
   if (layout.length === 0) return null;
+  const r = 4;
   return (
-    <svg className="pointer-events-none absolute inset-0 z-[2] text-fg-3" width={width} height={height} aria-hidden>
+    <svg className="pointer-events-none absolute inset-0 z-[2] text-fg-2" width={width} height={height} aria-hidden>
       <defs>
-        <marker id="dep-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 0 8 4 0 8z" fill="currentColor" />
-        </marker>
+        {(["fg", "late"] as const).map((k) => (
+          <marker key={k} id={`dep-arrow-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 1 9 5 0 9z" fill={k === "late" ? "var(--danger)" : "currentColor"} />
+          </marker>
+        ))}
       </defs>
       {layout.map(({ from, to }) => {
-        const x1 = (from.end + 1) * dayWidth;
+        const x1 = from.milestone ? from.start * dayWidth + dayWidth / 2 + 8 : (from.end + 1) * dayWidth - 1;
         const y1 = from.row * ROW + ROW / 2;
-        const x2 = to.start * dayWidth;
+        const x2 = to.milestone ? to.start * dayWidth + dayWidth / 2 - 9 : to.start * dayWidth + 1;
         const y2 = to.row * ROW + ROW / 2;
-        const mid = Math.max(x1 + 6, Math.min(x2 - 6, x1 + 12));
-        // A dependency that ends after its dependent starts is a scheduling conflict; draw it in red.
-        const late = from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate;
+        const down = y2 > y1 ? 1 : -1;
+        const late = Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
+        let d: string;
+        if (x2 - x1 >= 16) {
+          // Room to turn between the bars: right, down, right.
+          const mid = x1 + 8;
+          d = `M${x1} ${y1} H${mid - r} Q${mid} ${y1} ${mid} ${y1 + r * down} V${y2 - r * down} Q${mid} ${y2} ${mid + r} ${y2} H${x2}`;
+        } else {
+          // Overlap: out to the right, down to the gap between rows, back left past the target, then in.
+          const out = x1 + 8;
+          const back = x2 - 10;
+          const gap = y2 - (ROW / 2) * down;
+          d = `M${x1} ${y1} H${out} V${gap} H${back} V${y2} H${x2}`;
+        }
         return (
           <path
             key={`${from.task.id}-${to.task.id}`}
-            d={`M${x1} ${y1} H${mid} V${y2} H${x2}`}
+            d={d}
             fill="none"
             stroke={late ? "var(--danger)" : "currentColor"}
-            strokeWidth="1.25"
-            markerEnd="url(#dep-arrow)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+            markerEnd={`url(#dep-arrow-${late ? "late" : "fg"})`}
           />
         );
       })}

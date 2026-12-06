@@ -4,7 +4,7 @@ import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Project, TeamEvent } from "@/lib/domain";
-import { buildGantt } from "@/lib/gantt";
+import { barLabel, buildGantt } from "@/lib/gantt";
 import { buildOverview } from "@/lib/overview";
 import { can } from "@/lib/permissions";
 import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
@@ -98,6 +98,18 @@ describe("gantt layout", () => {
     expect(g.dependencies[0].from.task.id).toBe(a.id);
     expect(g.unscheduled).toBe(1);
     expect(g.outOfRange).toBe(1);
+  });
+  it("draws a task that starts and ends on the same day as a one-day bar, and only a lone date as a milestone", () => {
+    const same = task({ startDate: "2027-01-05", dueDate: "2027-01-05" });
+    const due = task({ dueDate: "2027-01-06" });
+    const start = task({ startDate: "2027-01-07" });
+    const bars = buildGantt([same, due, start], [], "2027-01-03", 7, TODAY).groups[0].bars;
+    expect(bars.map((b) => [b.start, b.end, b.milestone])).toEqual([[2, 2, false], [3, 3, true], [4, 4, true]]);
+  });
+  it("shrinks a title to fit its bar, and puts it beside the bar when it cannot fit", () => {
+    expect(barLabel("Build", 200)).toEqual({ inside: true, fontSize: 11 });
+    expect(barLabel("Tune swerve module", 115)).toEqual({ inside: true, fontSize: 10 });
+    expect(barLabel("Tune swerve module PID constants", 36)).toEqual({ inside: false, fontSize: 11 });
   });
   it("clips bars that extend past the range and does not mark completed work overdue", () => {
     const t = task({ startDate: "2026-12-01", dueDate: "2027-01-05", status: "completed" });

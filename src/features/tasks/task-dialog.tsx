@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, FileText, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { Check, FileText, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -32,7 +32,7 @@ import { Avatar, StatusIcon, SubteamDot } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { checkOff } from "@/lib/board";
 import { drivePickerEnabled, pickDriveFiles, preloadDrivePicker } from "./drive-picker";
-import { formatTimestamp } from "@/lib/dates";
+import { formatDate, formatTimestamp } from "@/lib/dates";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -215,6 +215,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             onJoin={canJoin ? () => save({ assigneeIds: [...task.assigneeIds, ws.me.uid] }, () => joinTaskAction(task.id)) : undefined}
           />
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
+          <Dependencies task={task} canEdit={canEdit} onChange={(dependsOn) => save({ dependsOn })} />
           <Attachments task={task} canEdit={canEdit} onPickDrive={drivePickerEnabled && canEdit ? pickDrive : undefined} />
           <Comments task={task} />
         </div>
@@ -229,9 +230,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
               ))}
             </Select>
           </Field>
-          <Field label="Due date" htmlFor="card-due">
-            <DateInput id="card-due" disabled={!canEdit} value={task.dueDate} onSave={(dueDate) => save({ dueDate })} />
-          </Field>
+          <Dates task={task} canEdit={canEdit} save={save} />
           <Field label="Priority" htmlFor="card-priority">
             <Select id="card-priority" disabled={!canEdit} value={task.priority} onChange={(e) => save({ priority: e.target.value as Task["priority"] })}>
               {TASK_PRIORITIES.map((p) => (
@@ -240,9 +239,6 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
                 </option>
               ))}
             </Select>
-          </Field>
-          <Field label="Start date" htmlFor="card-start">
-            <DateInput id="card-start" disabled={!canEdit} value={task.startDate} onSave={(startDate) => save({ startDate })} />
           </Field>
           <Field label="Project" htmlFor="card-project">
             <Select id="card-project" disabled={!canEdit} value={task.projectId ?? ""} onChange={(e) => save({ projectId: e.target.value || null })}>
@@ -265,7 +261,6 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
               ))}
             </Select>
           </Field>
-          <Dependencies task={task} canEdit={canEdit} onChange={(dependsOn) => save({ dependsOn })} />
         </aside>
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
@@ -278,12 +273,59 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   );
 }
 
+/**
+ * Start and due date side by side. They may be the same day. Moving one past the other carries the other
+ * along, the way a calendar moves an event's end with its start, instead of refusing the change.
+ */
+function Dates({ task, canEdit, save }: { task: Task; canEdit: boolean; save: (p: Patch) => Promise<boolean> }) {
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-xs font-medium text-fg-2">Dates</legend>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
+        <label className="flex flex-col gap-1 text-2xs text-fg-3">
+          Start
+          <DateInput
+            id="card-start"
+            label="Start date"
+            disabled={!canEdit}
+            value={task.startDate}
+            onSave={(startDate) => save(startDate && task.dueDate && startDate > task.dueDate ? { startDate, dueDate: startDate } : { startDate })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-2xs text-fg-3">
+          Due
+          <DateInput
+            id="card-due"
+            label="Due date"
+            disabled={!canEdit}
+            value={task.dueDate}
+            onSave={(dueDate) => save(dueDate && task.startDate && dueDate < task.startDate ? { dueDate, startDate: dueDate } : { dueDate })}
+          />
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
 /** Saves when focus leaves, not on every keystroke: typing a year passes through values like 0002-01-01. */
-function DateInput({ id, value, disabled, onSave }: { id: string; value: string | null; disabled: boolean; onSave: (v: string | null) => Promise<boolean> }) {
+function DateInput({
+  id,
+  label,
+  value,
+  disabled,
+  onSave,
+}: {
+  id: string;
+  label: string;
+  value: string | null;
+  disabled: boolean;
+  onSave: (v: string | null) => Promise<boolean>;
+}) {
   return (
     <Input
       key={value}
       id={id}
+      aria-label={label}
       type="date"
       disabled={disabled}
       defaultValue={value ?? ""}
@@ -685,67 +727,135 @@ function Comments({ task }: { task: Task }) {
   );
 }
 
+/**
+ * What this task waits on, and what waits on it. Picking from the list adds a dependency in one click:
+ * focusing the search shows likely candidates (same project, then same board, soonest due first)
+ * before anything is typed, and arrow keys and Enter work.
+ */
 function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolean; onChange: (ids: string[]) => void }) {
   const ws = useWorkspace();
+  const { openTask } = useTaskDialog();
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
-  if (!canEdit && task.dependsOn.length === 0) return null;
+  const [active, setActive] = useState(0);
+  const blocking = ws.tasks.filter((t) => t.dependsOn.includes(task.id));
+  if (!canEdit && task.dependsOn.length === 0 && blocking.length === 0) return null;
+
+  const q = query.trim().toLowerCase();
+  const rank = (t: Task) => (task.projectId && t.projectId === task.projectId ? 0 : t.subteamId === task.subteamId ? 1 : 2);
   const candidates = ws.tasks
-    .filter((t) => t.id !== task.id && !task.dependsOn.includes(t.id))
-    .filter((t) => t.title.toLowerCase().includes(query.toLowerCase()))
-    .slice(0, 6);
+    .filter((t) => t.id !== task.id && !task.dependsOn.includes(t.id) && !t.dependsOn.includes(task.id))
+    .filter((t) => !q || t.title.toLowerCase().includes(q))
+    .sort((a, b) => rank(a) - rank(b) || Number(a.status === "completed") - Number(b.status === "completed") || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"))
+    .slice(0, 8);
+  const add = (id: string) => {
+    onChange([...task.dependsOn, id]);
+    setQuery("");
+    setActive(0);
+  };
+
+  const row = (id: string, remove?: () => void, removeLabel?: string) => {
+    const t = ws.lookup.task(id);
+    return (
+      <li key={id} className="group/dep flex h-8 items-center gap-2 rounded-md px-1.5 text-sm hover:bg-hover">
+        {t && <StatusIcon status={t.status} />}
+        <button type="button" onClick={() => t && openTask(t.id)} className="min-w-0 flex-1 truncate text-left" disabled={!t}>
+          {t?.title ?? "Deleted task"}
+        </button>
+        {t?.dueDate && <span className="tabular shrink-0 text-xs text-fg-3">{formatDate(t.dueDate)}</span>}
+        {remove && (
+          <button type="button" aria-label={removeLabel} onClick={remove} className="shrink-0 text-fg-3 hover:text-danger">
+            <X className="size-3.5" />
+          </button>
+        )}
+      </li>
+    );
+  };
+
   return (
-    <details className="group" open={task.dependsOn.length > 0}>
-      <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-2 hover:text-fg">
-        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
-        Waiting on {task.dependsOn.length > 0 && `(${task.dependsOn.length})`}
-      </summary>
-      <ul className="mt-1.5 flex flex-col">
-        {task.dependsOn.map((id) => {
-          const t = ws.lookup.task(id);
-          return (
-            <li key={id} className="flex h-7 items-center gap-1.5 text-sm">
-              {t && <StatusIcon status={t.status} />}
-              <span className="truncate">{t?.title ?? "Deleted task"}</span>
-              {canEdit && (
-                <button
-                  type="button"
-                  aria-label={`Stop waiting on ${t?.title ?? "task"}`}
-                  onClick={() => onChange(task.dependsOn.filter((x) => x !== id))}
-                  className="ml-auto text-fg-3 hover:text-danger"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {canEdit && (
+    <section>
+      <SectionTitle
+        icon={<GitBranch />}
+        action={
+          canEdit &&
+          !adding && (
+            <Button size="sm" variant="ghost" aria-label="Add dependency" onClick={() => setAdding(true)}>
+              <Plus />
+              Add
+            </Button>
+          )
+        }
+      >
+        Dependencies
+      </SectionTitle>
+      {task.dependsOn.length > 0 && (
         <>
-          <Input aria-label="Find a task to wait on" placeholder="Find a task" value={query} onChange={(e) => setQuery(e.target.value)} className="mt-1" />
-          {query && (
-            <ul className="mt-1 flex flex-col">
-              {candidates.map((t) => (
-                <li key={t.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChange([...task.dependsOn, t.id]);
-                      setQuery("");
-                    }}
-                    className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-sm hover:bg-hover"
-                  >
-                    <SubteamDot color={ws.lookup.subteam(t.subteamId)?.color ?? "slate"} />
-                    <span className="truncate">{t.title}</span>
-                  </button>
-                </li>
-              ))}
-              {candidates.length === 0 && <li className="px-1.5 py-1 text-sm text-fg-3">No matching tasks</li>}
-            </ul>
-          )}
+          <h4 className="mb-0.5 text-xs text-fg-3">Waiting on</h4>
+          <ul className="mb-2 flex flex-col">
+            {task.dependsOn.map((id) =>
+              row(id, canEdit ? () => onChange(task.dependsOn.filter((x) => x !== id)) : undefined, `Stop waiting on ${ws.lookup.task(id)?.title ?? "task"}`),
+            )}
+          </ul>
         </>
       )}
-    </details>
+      {blocking.length > 0 && (
+        <>
+          <h4 className="mb-0.5 text-xs text-fg-3">Blocking</h4>
+          <ul className="mb-2 flex flex-col">{blocking.map((t) => row(t.id))}</ul>
+        </>
+      )}
+      {task.dependsOn.length === 0 && blocking.length === 0 && !adding && (
+        <p className="text-sm text-fg-3">Nothing. Add a task this one has to wait for.</p>
+      )}
+      {adding && (
+        <div className="rounded-lg border border-line p-2 shadow-pop">
+          <Input
+            autoFocus
+            role="combobox"
+            aria-expanded
+            aria-controls="dep-options"
+            aria-label="Find a task to wait on"
+            placeholder="This task waits on..."
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, candidates.length - 1));
+              else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
+              else if (e.key === "Enter" && candidates[active]) add(candidates[active].id);
+              else if (e.key === "Escape") setAdding(false);
+              else return;
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          />
+          <ul id="dep-options" role="listbox" aria-label="Tasks" className="mt-1 flex flex-col">
+            {candidates.map((t, i) => (
+              <li key={t.id} role="option" aria-selected={i === active}>
+                <button
+                  type="button"
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => add(t.id)}
+                  className={cn("flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm", i === active && "bg-hover")}
+                >
+                  <SubteamDot color={ws.lookup.subteam(t.subteamId)?.color ?? "slate"} />
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                  {t.dueDate && <span className="tabular shrink-0 text-xs text-fg-3">{formatDate(t.dueDate)}</span>}
+                </button>
+              </li>
+            ))}
+            {candidates.length === 0 && <li className="px-1.5 py-1 text-sm text-fg-3">No matching tasks</li>}
+          </ul>
+          <div className="mt-1 flex justify-end">
+            <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

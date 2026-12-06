@@ -68,7 +68,7 @@ export function ProjectList() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <Link href={`/timeline?project=${project.id}`} className={buttonClass("ghost", "icon")} aria-label={`${project.name} timeline`} title="Timeline">
+                  <Link href={`/timeline#project-${project.id}`} className={buttonClass("ghost", "icon")} aria-label={`${project.name} timeline`} title="Timeline">
                     <ChartGantt />
                   </Link>
                   {canEdit && (

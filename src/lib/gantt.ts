@@ -9,6 +9,7 @@ export interface GanttBar {
   end: number;
   clippedStart: boolean;
   clippedEnd: boolean;
+  /** Only one of start or due is set: drawn as a diamond on that day. A task that starts and ends the same day is a one-day bar. */
   milestone: boolean;
   overdue: boolean;
   row: number;
@@ -64,7 +65,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
       end: Math.min(days - 1, end),
       clippedStart: start < 0,
       clippedEnd: end > days - 1,
-      milestone: !task.startDate || task.startDate === task.dueDate,
+      milestone: !task.startDate || !task.dueDate,
       overdue: isOverdue(task, today),
       row: 0,
     });
@@ -84,4 +85,16 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
     ),
   );
   return { groups: ordered, dependencies, unscheduled, outOfRange };
+}
+
+/**
+ * How a title fits on a bar of `width` pixels: inside at the normal size, inside at a smaller size, or
+ * beside the bar when even the smallest size would cut it off. Uses an average glyph width, which is
+ * close enough for Inter at these sizes.
+ */
+export function barLabel(title: string, width: number): { inside: boolean; fontSize: number } {
+  const padding = 12;
+  const fits = (size: number) => title.length * size * 0.56 + padding <= width;
+  for (const size of [11, 10, 9]) if (fits(size)) return { inside: true, fontSize: size };
+  return { inside: false, fontSize: 11 };
 }
