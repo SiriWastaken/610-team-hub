@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { createTaskAction, deleteTaskAction, updateTaskAction } from "@/app/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
@@ -122,6 +122,10 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
         },
   );
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(task && (task.priority !== "medium" || task.startDate || task.projectId || task.dependsOn.length > 0)) ||
+      Boolean(defaults.projectId),
+  );
 
   const submit = useCallback(
     (e: FormEvent) => {
@@ -130,6 +134,7 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
         const result = task ? await updateTaskAction(task.id, draft) : await createTaskAction(draft);
         if (!result.ok) {
           setErrors(result.fieldErrors ?? {});
+          if (Object.keys(result.fieldErrors ?? {}).some((k) => ["startDate", "subteamId", "projectId", "dependsOn"].includes(k))) setMoreOpen(true);
           toast(result.error, "error");
           return;
         }
@@ -207,10 +212,10 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
         {err("title") && <p className="-mt-3 text-xs text-danger">{err("title")}</p>}
         <Textarea
           aria-label="Description"
-          placeholder="Add details, links, or acceptance criteria"
+          placeholder="Details (optional)"
           value={draft.description}
           onChange={(e) => set("description", e.target.value)}
-          rows={4}
+          rows={3}
         />
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -223,31 +228,10 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
               ))}
             </Select>
           </Field>
-          <Field label="Priority" htmlFor="t-priority">
-            <Select id="t-priority" value={draft.priority} onChange={(e) => set("priority", e.target.value as TaskPriority)}>
-              {TASK_PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {PRIORITY_LABELS[p]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Subteam" htmlFor="t-subteam" error={err("subteamId")}>
-            <Select id="t-subteam" value={draft.subteamId} onChange={(e) => set("subteamId", e.target.value)}>
-              {ws.subteams.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Start date" htmlFor="t-start" error={err("startDate")}>
-            <Input id="t-start" type="date" value={draft.startDate} onChange={(e) => set("startDate", e.target.value)} />
-          </Field>
           <Field label="Due date" htmlFor="t-due" error={err("dueDate")}>
             <Input id="t-due" type="date" value={draft.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
           </Field>
-          <Field label="Assignee" htmlFor="t-assignee" error={err("assigneeId")}>
+          <Field label="Assignee" htmlFor="t-assignee" error={err("assigneeId")} className="col-span-2 sm:col-span-1">
             <Select id="t-assignee" value={draft.assigneeId} onChange={(e) => set("assigneeId", e.target.value)}>
               <option value="">Unassigned</option>
               {ws.users
@@ -259,26 +243,58 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
                 ))}
             </Select>
           </Field>
-          <Field label="Project" htmlFor="t-project" error={err("projectId")} className="col-span-2 sm:col-span-3">
-            <Select id="t-project" value={draft.projectId} onChange={(e) => set("projectId", e.target.value)}>
-              <option value="">No project</option>
-              {ws.projects
-                .filter((p) => !p.archived || p.id === draft.projectId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </Select>
-          </Field>
         </div>
 
-        <DependencyPicker
-          selfId={task?.id ?? null}
-          value={draft.dependsOn}
-          onChange={(v) => set("dependsOn", v)}
-          error={err("dependsOn")}
-        />
+        {/* Everything most tasks never need stays folded away. */}
+        <details open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="group">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-2 hover:text-fg">
+            <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+            More options
+          </summary>
+          <div className="mt-3 flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Field label="Priority" htmlFor="t-priority">
+                <Select id="t-priority" value={draft.priority} onChange={(e) => set("priority", e.target.value as TaskPriority)}>
+                  {TASK_PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {PRIORITY_LABELS[p]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Start date" htmlFor="t-start" error={err("startDate")}>
+                <Input id="t-start" type="date" value={draft.startDate} onChange={(e) => set("startDate", e.target.value)} />
+              </Field>
+              <Field label="Subteam" htmlFor="t-subteam" error={err("subteamId")} className="col-span-2 sm:col-span-1">
+                <Select id="t-subteam" value={draft.subteamId} onChange={(e) => set("subteamId", e.target.value)}>
+                  {ws.subteams.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Project" htmlFor="t-project" error={err("projectId")} className="col-span-2 sm:col-span-3">
+                <Select id="t-project" value={draft.projectId} onChange={(e) => set("projectId", e.target.value)}>
+                  <option value="">No project</option>
+                  {ws.projects
+                    .filter((p) => !p.archived || p.id === draft.projectId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+            </div>
+            <DependencyPicker
+              selfId={task?.id ?? null}
+              value={draft.dependsOn}
+              onChange={(v) => set("dependsOn", v)}
+              error={err("dependsOn")}
+            />
+          </div>
+        </details>
 
         {task && (
           <p className="text-xs text-fg-3">

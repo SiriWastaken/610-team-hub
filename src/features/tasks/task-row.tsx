@@ -23,7 +23,7 @@ export function TaskRow({ task, showSubteam = false }: { task: Task; showSubteam
   return (
     <li className="group flex h-10 items-center gap-3 border-b border-line px-3 text-sm last:border-b-0 hover:bg-hover md:px-5">
       <StatusControl task={task} />
-      <PriorityIcon priority={task.priority} className="hidden sm:block" />
+      {(task.priority === "urgent" || task.priority === "high") && <PriorityIcon priority={task.priority} className="hidden sm:block" />}
       <button
         type="button"
         onClick={() => openTask(task.id)}
