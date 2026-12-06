@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/ui/icons";
+import { APP_VERSION } from "@/lib/version";
 import { isEmulatorMode } from "@/server/firebase-admin";
 import { getSessionUser } from "@/server/session";
 import { LoginForm } from "./login-form";
@@ -18,6 +19,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <h1 className="mt-6 text-xl font-semibold tracking-tight">Sign in to Team Hub</h1>
         <p className="mt-1.5 text-sm text-fg-2">Team 610 Crescent Coyotes. Use the Google account a mentor invited.</p>
         <LoginForm next={safeNext} devLogin={isEmulatorMode()} />
+        <p className="tabular mt-10 text-2xs text-fg-3">Team Hub {APP_VERSION}</p>
       </div>
     </main>
   );

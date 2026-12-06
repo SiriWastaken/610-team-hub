@@ -19,6 +19,7 @@ import { useEffect, useTransition, type ReactNode } from "react";
 import { setThemeAction } from "@/app/actions";
 import { cn } from "@/components/ui/cn";
 import { Avatar, Logo, SubteamDot } from "@/components/ui/icons";
+import { APP_VERSION } from "@/lib/version";
 import { Kbd } from "@/components/ui/misc";
 import { ROLE_LABELS } from "@/lib/domain";
 import { useNavState } from "./nav-state";
@@ -82,6 +83,7 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
           <Logo className="size-5" />
           <span className="text-sm font-semibold tracking-tight">Team 610</span>
           <span className="text-sm text-fg-3">Hub</span>
+          <span className="tabular ml-auto text-2xs text-fg-3" title="Team Hub version">{APP_VERSION}</span>
         </div>
 
         <div className="px-2 pb-2">
