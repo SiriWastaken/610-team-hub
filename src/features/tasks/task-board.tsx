@@ -49,8 +49,8 @@ export function TaskBoard({ subteamId }: { subteamId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 md:px-5">
-        <div className="relative w-full sm:w-56">
+      <div className="scroll-quiet flex items-center gap-2 overflow-x-auto border-b border-line px-3 py-2 md:flex-wrap md:px-5">
+        <div className="relative w-40 shrink-0 sm:w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-3" />
           <input
             value={filter.query}
@@ -105,7 +105,7 @@ export function TaskBoard({ subteamId }: { subteamId: string }) {
             Clear
           </Button>
         )}
-        <div className="ml-auto">
+        <div className="shrink-0 md:ml-auto">
           <FilterSelect label="Sort" value={sort} onChange={(v) => setSort(v as TaskSort)}>
             <option value="due">Sort: Due date</option>
             <option value="priority">Sort: Priority</option>
@@ -137,6 +137,12 @@ export function TaskBoard({ subteamId }: { subteamId: string }) {
               </Button>
             )
           }
+        />
+      ) : visible.length === 0 && !filtered && all.every((t) => t.status === "completed") ? (
+        <EmptyState
+          className="px-3 md:px-5"
+          title="Every task on this board is completed"
+          action={<Button size="sm" onClick={() => set("status", "all")}>Show completed</Button>}
         />
       ) : visible.length === 0 ? (
         <EmptyState className="px-3 md:px-5" title="No tasks match these filters" action={<Button size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>Clear filters</Button>} />
@@ -207,7 +213,7 @@ function FilterSelect({
   children: React.ReactNode;
 }) {
   return (
-    <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-auto text-sm">
+    <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-7 shrink-0 text-sm">
       {children}
     </Select>
   );

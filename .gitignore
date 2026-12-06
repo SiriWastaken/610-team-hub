@@ -54,3 +54,4 @@ ui-debug.log*
 
 !.env.example
 /.next-e2e/
+/.next-build/

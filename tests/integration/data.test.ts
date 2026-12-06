@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/domain";
+import { ForbiddenError } from "@/lib/permissions";
+import { db } from "@/server/firebase-admin";
+import { listEvents, listJournalEntries, getJournalEntry } from "@/server/queries";
+import { sendSubteamSummary, DiscordError } from "@/server/services/discord";
+import { createEvent } from "@/server/services/events";
+import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
+import { createProject, deleteProject } from "@/server/services/projects";
+import { createTask } from "@/server/services/tasks";
+import { makeSubteam, makeUser, resetEmulators } from "./helpers";
+
+let member: Actor, exec: Actor;
+beforeEach(async () => {
+  await resetEmulators();
+  [member, exec] = await Promise.all([makeUser("member"), makeUser("executive")]);
+  await makeSubteam();
+});
+
+describe("journal persistence", () => {
+  it("creates, updates, lists newest first, and deletes", async () => {
+    const a = await createJournalEntry(exec, { date: "2027-01-09", title: "Kickoff", body: "Game reveal." });
+    const b = await createJournalEntry(exec, { date: "2027-01-12", title: "", body: "" });
+    await updateJournalEntry(exec, b.id, { date: "2027-01-12", title: "Day 3", body: "Prototype intake." });
+    expect(await getJournalEntry(exec, b.id)).toMatchObject({ title: "Day 3", body: "Prototype intake.", authorId: exec.uid });
+    expect((await listJournalEntries(exec)).map((e) => e.id)).toEqual([b.id, a.id]);
+    await expect(updateJournalEntry(member, a.id, { date: "2027-01-09", title: "x", body: "" })).rejects.toBeInstanceOf(ForbiddenError);
+    await deleteJournalEntry(exec, a.id);
+    expect((await db().collection("journal").get()).size).toBe(1);
+  });
+});
+
+describe("calendar retrieval", () => {
+  it("returns events overlapping a range, including ones that started earlier", async () => {
+    await createEvent(exec, { title: "Before", type: "build", startDate: "2027-01-01" });
+    await createEvent(exec, { title: "Spans", type: "competition", startDate: "2027-01-08", endDate: "2027-01-11" });
+    await createEvent(exec, { title: "Inside", type: "meeting", startDate: "2027-01-15" });
+    await createEvent(exec, { title: "After", type: "meeting", startDate: "2027-02-15" });
+    await expect(createEvent(member, { title: "x", type: "meeting", startDate: "2027-01-15" })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await listEvents(exec, "2027-01-10", "2027-01-31")).map((e) => e.title)).toEqual(["Spans", "Inside"]);
+  });
+});
+
+describe("projects", () => {
+  it("deleting a project keeps its tasks and detaches them", async () => {
+    const p = await createProject(exec, { name: "Climber" });
+    const t = await createTask(exec, { title: "Hook", subteamId: "programming", projectId: p.id });
+    await expect(deleteProject(member, p.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await deleteProject(exec, p.id);
+    expect((await db().doc(`tasks/${t.id}`).get()).get("projectId")).toBeNull();
+  });
+});
+
+describe("discord delivery", () => {
+  it("posts through the bot to the subteam channel, with mentions disabled", async () => {
+    vi.stubEnv("DISCORD_BOT_TOKEN", "test-token");
+    await db().doc("subteams/programming").update({ discordChannelId: "123456789012345678" });
+    await createTask(exec, { title: "Mount camera", subteamId: "programming" });
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    await sendSubteamSummary(exec, "programming", fetchMock as unknown as typeof fetch);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://discord.com/api/v10/channels/123456789012345678/messages");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bot test-token");
+    const body = JSON.parse(init.body as string);
+    expect(body.content).toContain("Mount camera");
+    expect(body.allowed_mentions).toEqual({ parse: [] });
+    vi.unstubAllEnvs();
+  });
+
+  it("reports Discord errors clearly and refuses members", async () => {
+    vi.stubEnv("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/1/abc");
+    const fetchMock = vi.fn(async () => new Response("", { status: 403 }));
+    await expect(sendSubteamSummary(exec, "programming", fetchMock as unknown as typeof fetch)).rejects.toThrow(/cannot post/);
+    await expect(sendSubteamSummary(member, "programming", fetchMock as unknown as typeof fetch)).rejects.toBeInstanceOf(ForbiddenError);
+    vi.unstubAllEnvs();
+  });
+
+  it("says so when nothing is configured", async () => {
+    vi.stubEnv("DISCORD_BOT_TOKEN", "");
+    vi.stubEnv("DISCORD_WEBHOOK_URL", "");
+    await expect(sendSubteamSummary(exec, "programming")).rejects.toBeInstanceOf(DiscordError);
+    vi.unstubAllEnvs();
+  });
+});

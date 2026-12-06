@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { calendarItems } from "@/lib/calendar";
+import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
+import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
+import type { Project, TeamEvent } from "@/lib/domain";
+import { buildGantt } from "@/lib/gantt";
+import { buildOverview } from "@/lib/overview";
+import { can } from "@/lib/permissions";
+import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
+import { eventInput, parse, taskInput } from "@/lib/validation";
+import { task } from "./fixtures";
+
+const TODAY = "2027-01-10";
+
+describe("permissions", () => {
+  it("orders member < executive < mentor", () => {
+    expect(can("member", "task:write")).toBe(false);
+    expect(can("executive", "task:write")).toBe(true);
+    expect(can("executive", "subteam:delete")).toBe(false);
+    expect(can("executive", "user:manage")).toBe(false);
+    expect(can("mentor", "user:manage")).toBe(true);
+    expect(can("mentor", "discord:send")).toBe(true);
+  });
+});
+
+describe("dates", () => {
+  it("does calendar arithmetic without timezone drift", () => {
+    expect(addDays("2027-03-13", 1)).toBe("2027-03-14"); // US/Canada DST weekend
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+    expect(diffDays("2027-01-01", "2027-12-31")).toBe(364);
+    expect(addMonths("2027-01-31", 1)).toBe("2027-02-01");
+    expect(startOfWeek("2027-01-13")).toBe("2027-01-10");
+    expect(monthGridDays("2027-01-15")).toHaveLength(42);
+    expect(monthGridDays("2027-01-15")[0]).toBe("2026-12-27");
+  });
+  it("validates real dates only", () => {
+    expect(isDateString("2027-02-28")).toBe(true);
+    expect(isDateString("2027-02-29")).toBe(false);
+    expect(isDateString("27-2-1")).toBe(false);
+  });
+  it("computes today in Toronto, not UTC", () => {
+    expect(todayIn("America/Toronto", new Date("2027-01-11T03:00:00Z"))).toBe("2027-01-10");
+  });
+  it("describes relative days", () => {
+    expect(relativeDay(TODAY, TODAY)).toBe("Today");
+    expect(relativeDay("2027-01-11", TODAY)).toBe("Tomorrow");
+    expect(relativeDay("2027-01-08", TODAY)).toBe("2 days ago");
+  });
+});
+
+describe("validation", () => {
+  it("normalizes empty form values to null", () => {
+    const t = parse(taskInput, { title: " Wire PDH ", subteamId: "electrical", dueDate: "", projectId: "" });
+    expect(t).toMatchObject({ title: "Wire PDH", dueDate: null, projectId: null, status: "not_started", priority: "medium" });
+  });
+  it("defaults event end date to start date", () => {
+    expect(parse(eventInput, { title: "Kickoff", type: "meeting", startDate: "2027-01-09" }).endDate).toBe("2027-01-09");
+    expect(() => parse(eventInput, { title: "X", type: "meeting", startDate: "2027-01-09", endDate: "2027-01-08" })).toThrow();
+  });
+});
+
+describe("task filters", () => {
+  const list = [
+    task({ title: "B", priority: "low", dueDate: "2027-01-12" }),
+    task({ title: "A", priority: "urgent", dueDate: "2027-01-20", assigneeId: "me" }),
+    task({ title: "C", status: "completed" }),
+  ];
+  it("hides completed work by default and filters by assignee", () => {
+    expect(filterTasks(list, DEFAULT_FILTER).map((t) => t.title)).toEqual(["B", "A"]);
+    expect(filterTasks(list, { ...DEFAULT_FILTER, assigneeId: "me" }).map((t) => t.title)).toEqual(["A"]);
+    expect(filterTasks(list, { ...DEFAULT_FILTER, status: "all", query: "c" }).map((t) => t.title)).toEqual(["C"]);
+  });
+  it("sorts by due date or priority", () => {
+    expect(sortTasks(list, "due").map((t) => t.title)).toEqual(["B", "A", "C"]);
+    expect(sortTasks(list, "priority").map((t) => t.title)[0]).toBe("A");
+  });
+});
+
+describe("gantt layout", () => {
+  const project: Project = { id: "p1", name: "Drivetrain", description: "", subteamId: null, archived: false, createdBy: "u", createdAt: 0, updatedAt: 0 };
+  it("places bars on the day grid, groups by project, and links dependencies", () => {
+    const a = task({ title: "Build", startDate: "2027-01-05", dueDate: "2027-01-12", projectId: "p1" });
+    const b = task({ title: "Test", startDate: "2027-01-13", dueDate: "2027-01-15", projectId: "p1", dependsOn: [a.id] });
+    const m = task({ title: "Order parts", dueDate: "2027-01-09" });
+    const none = task({ title: "Someday" });
+    const far = task({ title: "Later", dueDate: "2027-06-01" });
+    const g = buildGantt([b, a, m, none, far], [project], "2027-01-03", 28, TODAY);
+    expect(g.groups.map((x) => x.name)).toEqual(["Drivetrain", "No project"]);
+    const [build, test] = g.groups[0].bars;
+    expect(build).toMatchObject({ start: 2, end: 9, milestone: false, overdue: false, row: 1 });
+    expect(test).toMatchObject({ start: 10, end: 12, row: 2 });
+    expect(g.groups[1].bars[0]).toMatchObject({ milestone: true, start: 6, end: 6, row: 4 });
+    expect(g.dependencies).toHaveLength(1);
+    expect(g.dependencies[0].from.task.id).toBe(a.id);
+    expect(g.unscheduled).toBe(1);
+    expect(g.outOfRange).toBe(1);
+  });
+  it("clips bars that extend past the range and does not mark completed work overdue", () => {
+    const t = task({ startDate: "2026-12-01", dueDate: "2027-01-05", status: "completed" });
+    const bar = buildGantt([t], [], "2027-01-03", 7, TODAY).groups[0].bars[0];
+    expect(bar).toMatchObject({ start: 0, end: 2, clippedStart: true, clippedEnd: false, overdue: false });
+  });
+});
+
+describe("calendar", () => {
+  it("puts tasks on due dates and multi-day events on each day", () => {
+    const ev: TeamEvent = {
+      id: "e1", title: "District", description: "", type: "competition", startDate: "2027-01-11", endDate: "2027-01-13",
+      startTime: null, location: "", subteamId: null, createdBy: "u", createdAt: 0, updatedAt: 0,
+    };
+    const t = task({ dueDate: "2027-01-12" });
+    const days = ["2027-01-10", "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14"];
+    const m = calendarItems([t, task()], [ev], days);
+    expect(m.get("2027-01-10")).toHaveLength(0);
+    expect(m.get("2027-01-12")?.map((i) => i.kind)).toEqual(["event", "task"]);
+    expect(m.get("2027-01-13")?.[0]).toMatchObject({ kind: "event", first: false });
+    expect(m.get("2027-01-14")).toHaveLength(0);
+  });
+});
+
+describe("overview", () => {
+  it("derives counts only from real tasks", () => {
+    const o = buildOverview(
+      [
+        task({ dueDate: "2027-01-09" }),
+        task({ dueDate: "2027-01-15", assigneeId: "me" }),
+        task({ dueDate: "2027-01-01", status: "completed" }),
+        task({ status: "blocked" }),
+      ],
+      [],
+      TODAY,
+      "me",
+    );
+    expect(o.overdue).toHaveLength(1);
+    expect(o.dueSoon).toHaveLength(1);
+    expect(o.mine).toHaveLength(1);
+    expect(o.blocked).toHaveLength(1);
+    expect(o.openCount).toBe(3);
+  });
+});
+
+describe("discord summary", () => {
+  it("groups open tasks by urgency and leaves out completed ones", () => {
+    const text = formatTaskSummary({
+      subteamName: "Programming",
+      today: TODAY,
+      tasks: [
+        task({ title: "Late", dueDate: "2027-01-08", priority: "urgent", assigneeId: "u1" }),
+        task({ title: "Soon", dueDate: "2027-01-12" }),
+        task({ title: "Whenever" }),
+        task({ title: "Done", status: "completed" }),
+      ],
+      assigneeNames: { u1: "Ada" },
+      projectNames: {},
+    });
+    expect(text).toContain("**Programming: outstanding tasks**");
+    expect(text).toMatch(/__Overdue__\n- \*\*Late\*\* \(due Jan 8, urgent, Ada\)/);
+    expect(text).toContain("__Due in the next 7 days__\n- **Soon**");
+    expect(text).toContain("__No due date__\n- **Whenever**");
+    expect(text).not.toContain("Done");
+    expect(text).toContain("3 open tasks");
+    expect(text).not.toMatch(/@everyone|—/);
+  });
+  it("splits long summaries under Discord's 2000 character limit", () => {
+    const parts = splitForDiscord(Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n"));
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(2000);
+    expect(parts.join("\n")).toContain("line 299");
+  });
+});

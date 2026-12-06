@@ -91,7 +91,9 @@ export function CalendarView({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 border-b border-line text-2xs font-medium tracking-wide text-fg-3 uppercase">
+      <Agenda days={view === "month" ? days.filter((d) => d.slice(0, 7) === month) : days} items={items} onEvent={(e, d) => setDialog({ event: e, date: d })} />
+
+      <div className="hidden grid-cols-7 border-b border-line text-2xs md:grid font-medium tracking-wide text-fg-3 uppercase">
         {days.slice(0, 7).map((d, i) => (
           <div key={d} className="px-2 py-1.5">
             {WEEKDAYS[i]}
@@ -100,7 +102,7 @@ export function CalendarView({
         ))}
       </div>
 
-      <div className={cn("grid flex-1 grid-cols-7", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
+      <div className={cn("hidden flex-1 grid-cols-7 md:grid", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
         {days.map((d) => {
           const list = items.get(d) ?? [];
           const outside = view === "month" && d.slice(0, 7) !== month;
@@ -157,6 +159,32 @@ export function CalendarView({
   );
 }
 
+/** Phone layout: a list of days that have something on them, instead of a cramped grid. */
+function Agenda({ days, items, onEvent }: { days: string[]; items: Map<string, CalendarItem[]>; onEvent: (e: TeamEvent, d: string) => void }) {
+  const ws = useWorkspace();
+  const busy = days.filter((d) => (items.get(d) ?? []).length > 0);
+  return (
+    <div className="md:hidden">
+      {busy.length === 0 && <p className="px-3 py-8 text-sm text-fg-3">Nothing scheduled in this period.</p>}
+      {busy.map((d) => (
+        <section key={d} className="border-b border-line px-3 py-2" aria-label={formatDate(d, "long")}>
+          <h3 className={cn("mb-1 text-xs font-medium", d === ws.today ? "text-accent-text" : "text-fg-2")}>
+            {d === ws.today ? "Today, " : ""}
+            {formatDate(d, "weekday")}
+          </h3>
+          <ul className="flex flex-col gap-px">
+            {(items.get(d) ?? []).map((item) => (
+              <li key={item.kind === "task" ? item.task.id : `${item.event.id}-${d}`}>
+                <Entry item={item} onEvent={(e) => onEvent(e, d)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function Entry({ item, onEvent }: { item: CalendarItem; onEvent: (e: TeamEvent) => void }) {
   const ws = useWorkspace();
   const { openTask } = useTaskDialog();
@@ -168,7 +196,7 @@ function Entry({ item, onEvent }: { item: CalendarItem; onEvent: (e: TeamEvent) 
         type="button"
         onClick={() => onEvent(e)}
         className={cn(
-          "flex w-full items-center gap-1 truncate rounded px-1.5 py-0.5 text-left text-xs",
+          "flex h-5 w-full items-center gap-1 truncate rounded px-1.5 text-left text-xs",
           e.type === "competition" ? "font-semibold text-white" : "text-fg",
         )}
         style={e.type === "competition" ? { background: color } : { background: `color-mix(in srgb, ${color} 14%, transparent)` }}

@@ -2,18 +2,19 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTML
 import { cn } from "./cn";
 
 const control =
-  "w-full rounded-md border border-line-strong bg-surface px-2.5 text-base text-fg placeholder:text-fg-3 " +
+  "rounded-md border border-line-strong bg-surface px-2.5 text-base text-fg placeholder:text-fg-3 " +
   "transition-colors hover:border-fg-3/50 focus:border-accent focus:outline-none focus-visible:outline-none " +
   "focus:ring-2 focus:ring-accent/15 disabled:opacity-60 aria-[invalid=true]:border-danger";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(control, "h-8", className)} {...props} />;
+  return <input className={cn(control, "h-8 w-full", className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(control, "min-h-20 py-1.5 leading-relaxed", className)} {...props} />;
+  return <textarea className={cn(control, "min-h-20 w-full py-1.5 leading-relaxed", className)} {...props} />;
 }
 
+/** Fills its Field column by default (flex stretch); give it a width class elsewhere. */
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className={cn(control, "h-8 pr-7", className)} {...props} />;
 }

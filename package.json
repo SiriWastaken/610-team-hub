@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run test:unit && npm run test:emulator",
     "test:unit": "vitest run tests/unit",
-    "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-teamhub-test \"vitest run tests/rules tests/integration\"",
+    "test:emulator": "firebase emulators:exec --config firebase.e2e.json --only auth,firestore --project demo-teamhub-test \"vitest run tests/rules tests/integration\"",
     "test:e2e": "playwright test",
     "setup": "sh scripts/setup-env.sh"
   },
