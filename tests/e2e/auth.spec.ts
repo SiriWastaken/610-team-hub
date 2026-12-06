@@ -59,3 +59,27 @@ test("members cannot reach the admin page", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByText("This page does not exist or you do not have access to it.")).toBeVisible();
 });
+
+// VS Code dev tunnels rewrite Origin and Host to localhost and send the public host in x-forwarded-host.
+test.describe("through a dev tunnel", () => {
+  test.use({ extraHTTPHeaders: { "x-forwarded-host": "abc123-3100.usw2.devtunnels.ms" } });
+
+  test("a school account signs in with Google", async ({ page, context }) => {
+    await googleSignIn(page, context, "tunnel.student@crescentschool.org", "Tunnel Student");
+    await expect(page.getByTestId("current-user")).toHaveText("Tunnel Student");
+  });
+
+  test("server actions still work", async ({ page }) => {
+    await loginAdmin(page);
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "New subteam" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Tunnel check");
+    await page.getByRole("button", { name: "Create subteam" }).click();
+    await expect(page.getByText("Created Tunnel check")).toBeVisible();
+    const db = adminDb();
+    const made = await db.collection("subteams").where("name", "==", "Tunnel check").get();
+    await Promise.all(made.docs.map((d) => d.ref.delete()));
+    const logged = await db.collection("auditLogs").where("summary", "==", 'Created subteam "Tunnel check"').get();
+    await Promise.all(logged.docs.map((d) => d.ref.delete()));
+  });
+});

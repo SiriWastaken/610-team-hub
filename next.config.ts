@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
   },
   devIndicators: false,
   serverExternalPackages: ["firebase-admin"],
+  experimental: {
+    serverActions: {
+      // VS Code dev tunnels rewrite Origin to localhost:<port> but send the tunnel host in x-forwarded-host,
+      // which Next's CSRF check would refuse. Only pages served from this machine's localhost carry that Origin.
+      allowedOrigins: [`localhost:${process.env.PORT || 3000}`],
+    },
+  },
 };
 
 export default nextConfig;
