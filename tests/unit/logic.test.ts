@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkOff, orderBetween } from "@/lib/board";
+import { checkOff, columnAt, orderBetween, slotIndex } from "@/lib/board";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
@@ -181,5 +181,18 @@ describe("board order", () => {
     expect(checkOff(card, [...open, ...done])).toEqual({ status: "completed", order: 5 - 1024 });
     expect(checkOff(done[1], [...open, ...done])).toEqual({ status: "not_started", order: 20 + 1024 });
     expect(orderBetween(10, 20)).toBe(15);
+  });
+
+  it("finds the drop slot from the pointer: by card midpoints, and by column x even outside a column", () => {
+    const cards = [{ top: 0, height: 40 }, { top: 50, height: 40 }];
+    expect(slotIndex(cards, 10)).toBe(0);
+    expect(slotIndex(cards, 30)).toBe(1);
+    expect(slotIndex(cards, 200)).toBe(2);
+    expect(slotIndex([], 5)).toBe(0);
+    const cols = [{ left: 0, right: 100 }, { left: 110, right: 210 }];
+    expect(columnAt(cols, 50)).toBe(0);
+    expect(columnAt(cols, 108)).toBe(1);
+    expect(columnAt(cols, 900)).toBe(1);
+    expect(columnAt([], 5)).toBe(-1);
   });
 });

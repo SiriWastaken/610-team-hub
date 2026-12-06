@@ -212,3 +212,10 @@ dialog[open] {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+
+/* While a board card is dragged: one grabbing cursor everywhere and no text selection. */
+body.dragging-card,
+body.dragging-card * {
+  cursor: grabbing !important;
+  user-select: none;
+}

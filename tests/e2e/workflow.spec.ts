@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { adminDb, login, loginAdmin, plusDays, today } from "./helpers";
+import { adminDb, login, loginAdmin, plusDays, pointerDrag, today } from "./helpers";
 
 // One season's worth of setup, done in order the way a mentor and executive would.
 test.describe.configure({ mode: "serial" });
@@ -156,6 +156,30 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect
     .poll(async () => (await adminDb().collection("tasks").where("title", "==", "Tune swerve module PID").get()).docs[0]?.get("status"))
     .toBe("completed");
+
+  // Pointer drags: a card added a moment ago moves right away, and cards reorder within a column.
+  await todo.getByRole("button", { name: "Add task", exact: true }).click();
+  await page.keyboard.type("Rebuild the practice bumpers");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const inProgress = page.getByRole("region", { name: "In progress" });
+  const bumpers = todo.locator("li[data-task-id]", { hasText: "Rebuild the practice bumpers" });
+  await pointerDrag(page, bumpers, inProgress.getByRole("heading"));
+  await expect(inProgress.getByRole("button", { name: /Rebuild the practice bumpers/ })).toBeVisible();
+  await expect
+    .poll(async () => (await adminDb().collection("tasks").where("title", "==", "Rebuild the practice bumpers").get()).docs[0]?.get("status"))
+    .toBe("in_progress");
+  const order = () => todo.locator("li[data-task-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-task-id")));
+  const [first, second] = await order();
+  expect(second).toBeTruthy();
+  await pointerDrag(page, todo.locator(`li[data-task-id="${second}"]`), todo.locator(`li[data-task-id="${first}"]`));
+  await expect.poll(async () => (await order())[0]).toBe(second);
+  // Nothing opened and nothing went missing.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const savedOrder = async (id: string | null) => (await adminDb().doc(`tasks/${id}`).get()).get("order") as number;
+  await expect.poll(async () => (await savedOrder(second)) < (await savedOrder(first))).toBe(true);
+  await page.reload();
+  await expect.poll(async () => (await order())[0]).toBe(second);
 
   // List view still exists and remembers the choice.
   await page.getByRole("button", { name: "List" }).click();

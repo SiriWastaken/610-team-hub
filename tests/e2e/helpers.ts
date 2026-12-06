@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
@@ -66,4 +66,14 @@ export async function googleSignIn(page: Page, context: BrowserContext, email: s
   await emailField.fill(email);
   await popup.getByLabel("Display name").fill(name);
   await popup.getByRole("button", { name: /sign in with google/i }).click();
+}
+
+/** Drags with real pointer moves in steps, the way a person does, and drops onto the top part of `to`. */
+export async function pointerDrag(page: Page, from: Locator, to: Locator): Promise<void> {
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + 12);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + a.width / 2 + ((b.x - a.x) * i) / 12, a.y + 12 + ((b.y + 4 - a.y - 12) * i) / 12);
+  await page.mouse.up();
 }
