@@ -75,7 +75,8 @@ export function CommandPalette() {
   function go(item: Item | undefined) {
     if (!item) return;
     setPaletteOpen(false);
-    if (item.run) item.run();
+    // After the Enter key finishes: a dialog opened mid-keystroke would take the rest of it on its Close button.
+    if (item.run) setTimeout(item.run);
     else if (item.href) router.push(item.href);
   }
 
