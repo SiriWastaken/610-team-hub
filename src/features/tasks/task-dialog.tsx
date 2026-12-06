@@ -150,11 +150,14 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
 
   // Every edit saves on its own, and only the fields it touches, like Trello.
   const save = (patch: Patch, run: () => Promise<ActionResult<unknown>> = () => updateTaskAction(task.id, patch)) =>
-    startTransition(async () => {
-      apply(patch);
-      const r = await run();
-      if (!r.ok) toast(r.fieldErrors ? Object.values(r.fieldErrors)[0] ?? r.error : r.error, "error");
-    });
+    new Promise<boolean>((resolve) =>
+      startTransition(async () => {
+        apply(patch);
+        const r = await run();
+        if (!r.ok) toast(r.fieldErrors ? Object.values(r.fieldErrors)[0] ?? r.error : r.error, "error");
+        resolve(r.ok);
+      }),
+    );
   const toggleDone = () => {
     const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
     save({ status }, () => setTaskStatusAction(task.id, status, order));
@@ -188,7 +191,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
           <Comments task={task} />
         </div>
 
-        <aside className="flex w-full shrink-0 flex-col gap-3 sm:w-48">
+        <aside className="order-first flex w-full shrink-0 flex-col gap-3 sm:order-none sm:w-48">
           <Field label="Status" htmlFor="card-status">
             <Select id="card-status" disabled={!canEdit} value={task.status} onChange={(e) => save({ status: e.target.value as TaskStatus })}>
               {TASK_STATUSES.map((s) => (
@@ -199,7 +202,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             </Select>
           </Field>
           <Field label="Due date" htmlFor="card-due">
-            <Input id="card-due" type="date" disabled={!canEdit} value={task.dueDate ?? ""} onChange={(e) => save({ dueDate: e.target.value || null })} />
+            <DateInput id="card-due" disabled={!canEdit} value={task.dueDate} onSave={(dueDate) => save({ dueDate })} />
           </Field>
           <Field label="Priority" htmlFor="card-priority">
             <Select id="card-priority" disabled={!canEdit} value={task.priority} onChange={(e) => save({ priority: e.target.value as Task["priority"] })}>
@@ -211,7 +214,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             </Select>
           </Field>
           <Field label="Start date" htmlFor="card-start">
-            <Input id="card-start" type="date" disabled={!canEdit} value={task.startDate ?? ""} onChange={(e) => save({ startDate: e.target.value || null })} />
+            <DateInput id="card-start" disabled={!canEdit} value={task.startDate} onSave={(startDate) => save({ startDate })} />
           </Field>
           <Field label="Project" htmlFor="card-project">
             <Select id="card-project" disabled={!canEdit} value={task.projectId ?? ""} onChange={(e) => save({ projectId: e.target.value || null })}>
@@ -242,6 +245,24 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
         </aside>
       </div>
     </Dialog>
+  );
+}
+
+/** Saves when focus leaves, not on every keystroke: typing a year passes through values like 0002-01-01. */
+function DateInput({ id, value, disabled, onSave }: { id: string; value: string | null; disabled: boolean; onSave: (v: string | null) => Promise<boolean> }) {
+  return (
+    <Input
+      key={value}
+      id={id}
+      type="date"
+      disabled={disabled}
+      defaultValue={value ?? ""}
+      onBlur={async (e) => {
+        const input = e.currentTarget;
+        const next = input.value || null;
+        if (next !== value && !(await onSave(next))) input.value = value ?? "";
+      }}
+    />
   );
 }
 

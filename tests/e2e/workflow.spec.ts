@@ -95,7 +95,10 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await card.getByLabel("Find a task to wait on").fill("Tune");
   await card.getByRole("button", { name: /Tune swerve module PID/ }).click();
   // Validation still comes from the server.
+  // Dates save when focus leaves, so half-typed years never reach the server.
   await card.getByLabel("Start date").fill(plusDays(today(), 13));
+  await expect(page.getByText("Start date must be on or before the due date")).toHaveCount(0);
+  await card.getByLabel("Start date").blur();
   await expect(page.getByText("Start date must be on or before the due date").first()).toBeVisible();
   await expect(card.getByLabel("Start date")).toHaveValue(plusDays(today(), 6));
   // Rename inline: Enter saves.
