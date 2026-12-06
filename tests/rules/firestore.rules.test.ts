@@ -30,6 +30,9 @@ beforeEach(async () => {
     await setDoc(doc(fs, "tasks/t1"), { title: "Intake", subteamId: "programming" });
     await setDoc(doc(fs, "invitations/a@b.test"), { role: "member" });
     await setDoc(doc(fs, "auditLogs/l1"), { action: "x" });
+    await setDoc(doc(fs, "journal/open"), { title: "Kickoff" });
+    await setDoc(doc(fs, "journal/execs"), { title: "Budget", visibleTo: "executive" });
+    await setDoc(doc(fs, "journal/mentors"), { title: "Reviews", visibleTo: "mentor" });
   });
 });
 
@@ -50,6 +53,14 @@ describe("reads", () => {
     await assertFails(getDoc(doc(as("member"), "auditLogs/l1")));
     await assertSucceeds(getDoc(doc(as("mentor"), "invitations/a@b.test")));
     await assertSucceeds(getDoc(doc(as("mentor"), "auditLogs/l1")));
+  });
+  it("journal entries are readable only by the roles they are shared with", async () => {
+    await assertSucceeds(getDoc(doc(as("member"), "journal/open")));
+    await assertFails(getDoc(doc(as("member"), "journal/execs")));
+    await assertSucceeds(getDoc(doc(as("exec"), "journal/execs")));
+    await assertFails(getDoc(doc(as("exec"), "journal/mentors")));
+    await assertSucceeds(getDoc(doc(as("mentor"), "journal/mentors")));
+    await assertFails(getDoc(doc(as("gone"), "journal/open")));
   });
   it("unknown collections are closed", async () => {
     await assertFails(getDoc(doc(as("mentor"), "secrets/x")));

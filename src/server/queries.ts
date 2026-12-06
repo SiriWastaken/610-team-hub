@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { addDays, todayIn } from "@/lib/dates";
 import type { Actor, DateString, Task } from "@/lib/domain";
-import { assertCan } from "@/lib/permissions";
+import { assertCan, canSee } from "@/lib/permissions";
 import {
   col,
   toAudit,
@@ -68,14 +68,16 @@ export const listUpcomingEvents = cache(async (actor: Actor, days: number) => {
   return listEvents(actor, today, addDays(today, days));
 });
 
-export const listJournalEntries = cache(async (_actor: Actor) => {
-  const snap = await col("journal").orderBy("date", "desc").select("date", "title", "updatedAt").get();
-  return snap.docs.map(toJournal);
+/** Only entries this person may see. Entries restricted above their role do not exist for them. */
+export const listJournalEntries = cache(async (actor: Actor) => {
+  const snap = await col("journal").orderBy("date", "desc").select("date", "title", "folder", "visibleTo", "updatedAt").get();
+  return snap.docs.map(toJournal).filter((e) => canSee(actor.role, e.visibleTo, actor.admin));
 });
 
-export const getJournalEntry = cache(async (_actor: Actor, id: string) => {
+export const getJournalEntry = cache(async (actor: Actor, id: string) => {
   const snap = await col("journal").doc(id).get();
-  return snap.exists ? toJournal(snap) : null;
+  const entry = snap.exists ? toJournal(snap) : null;
+  return entry && canSee(actor.role, entry.visibleTo, actor.admin) ? entry : null;
 });
 
 export async function listInvitations(actor: Actor) {

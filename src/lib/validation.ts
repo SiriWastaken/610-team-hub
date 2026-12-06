@@ -76,6 +76,8 @@ export const journalInput = z.object({
   date: dateString,
   title: text(200).default(""),
   body: text(100_000).default(""),
+  folder: text(60).default(""),
+  visibleTo: z.enum(ROLES).default("member"),
 });
 export type JournalInput = z.infer<typeof journalInput>;
 /** An autosave carries the version it started from, so the server can merge in anyone else's edits. */

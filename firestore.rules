@@ -6,6 +6,7 @@ rules_version = '2';
 //   * No client can write anything, so no one can create data or change their own role.
 //   * Only active Team Hub users can read shared team data, matching what the app shows them.
 //   * Invitations and audit logs are readable by mentors only.
+//   * Journal entries are readable by the roles they are shared with.
 service cloud.firestore {
   match /databases/{database}/documents {
     function profile() {
@@ -19,6 +20,9 @@ service cloud.firestore {
     function isMentor() {
       return isActiveUser() && profile().role == 'mentor';
     }
+    function rank(role) {
+      return role == 'mentor' ? 2 : role == 'executive' ? 1 : 0;
+    }
 
     match /users/{uid} {
       allow read: if isActiveUser();
@@ -26,8 +30,14 @@ service cloud.firestore {
     }
 
     match /{collection}/{id} {
-      allow read: if collection in ['subteams', 'projects', 'tasks', 'events', 'journal', 'settings']
+      allow read: if collection in ['subteams', 'projects', 'tasks', 'events', 'settings']
         && isActiveUser();
+      allow write: if false;
+    }
+
+    // Journal entries can be limited to executives and mentors, or to mentors only.
+    match /journal/{id} {
+      allow read: if isActiveUser() && rank(profile().role) >= rank(resource.data.get('visibleTo', 'member'));
       allow write: if false;
     }
 

@@ -9,13 +9,14 @@ import { requireUser } from "@/server/session";
 export default async function JournalLayout({ children }: LayoutProps<"/journal">) {
   const { actor } = await requireUser();
   const entries = await listJournalEntries(actor);
+  const canWrite = can(actor.role, "journal:write", actor.admin);
   return (
     <>
       <PageHeader title="Journal" icon={<NotebookPen />}>
-        {can(actor.role, "journal:write", actor.admin) && <NewEntryButton />}
+        {canWrite && <NewEntryButton />}
       </PageHeader>
       <div className="flex min-h-0 flex-1">
-        <JournalList entries={entries} />
+        <JournalList entries={entries} canWrite={canWrite} />
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     </>

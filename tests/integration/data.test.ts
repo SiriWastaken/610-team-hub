@@ -34,6 +34,19 @@ describe("journal persistence", () => {
     await deleteJournalEntry(exec, a.id);
     expect((await db().collection("journal").get()).size).toBe(1);
   });
+  it("keeps entries shared with executives away from members, and folders and sharing survive saves", async () => {
+    const mentor = await makeUser("mentor");
+    const e = await createJournalEntry(exec, { date: "2027-01-10", title: "Budget", body: "", folder: "Finance", visibleTo: "executive" });
+    expect(await getJournalEntry(member, e.id)).toBeNull();
+    expect(await listJournalEntries(member)).toEqual([]);
+    expect(await getJournalEntry(mentor, e.id)).toMatchObject({ folder: "Finance", visibleTo: "executive" });
+    // An autosave from an older editor without these fields leaves them alone.
+    await updateJournalEntry(exec, e.id, { date: "2027-01-10", title: "Budget v2", body: "", base: { date: "2027-01-10", title: "Budget", body: "" } });
+    expect(await getJournalEntry(exec, e.id)).toMatchObject({ title: "Budget v2", folder: "Finance", visibleTo: "executive" });
+    // No one can hide an entry from themselves.
+    await expect(createJournalEntry(exec, { date: "2027-01-10", visibleTo: "mentor" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(deleteJournalEntry(member, e.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
 });
 
 describe("calendar retrieval", () => {

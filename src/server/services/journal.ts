@@ -1,15 +1,23 @@
 import "server-only";
 import type { Actor, JournalEntry } from "@/lib/domain";
-import { assertCan } from "@/lib/permissions";
 import { mergeField, mergeText } from "@/lib/merge";
+import { assertCan, canSee, ForbiddenError } from "@/lib/permissions";
 import { journalInput, journalUpdate, parse } from "@/lib/validation";
 import { col, toJournal } from "../collections";
 import { db } from "../firebase-admin";
 import { NotFoundError, now } from "./common";
 
+type Stored = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo" | "updatedAt">;
+
+/** No one can hide an entry from themselves. */
+function assertCanRestrict(actor: Actor, visibleTo: JournalEntry["visibleTo"]) {
+  if (!canSee(actor.role, visibleTo, actor.admin)) throw new ForbiddenError("You can only limit an entry to people at your level or above it.");
+}
+
 export async function createJournalEntry(actor: Actor, raw: unknown): Promise<JournalEntry> {
   assertCan(actor.role, "journal:write", actor.admin);
   const input = parse(journalInput, raw);
+  assertCanRestrict(actor, input.visibleTo);
   const ref = col("journal").doc();
   await ref.set({ ...input, authorId: actor.uid, updatedBy: actor.uid, createdAt: now(), updatedAt: now() });
   return toJournal(await ref.get());
@@ -19,11 +27,7 @@ export async function createJournalEntry(actor: Actor, raw: unknown): Promise<Jo
  * Called by the editor's autosave. If someone else saved since `base`, their edits are merged with these
  * inside a transaction, so neither person's writing is lost. Returns what was stored.
  */
-export async function updateJournalEntry(
-  actor: Actor,
-  entryId: string,
-  raw: unknown,
-): Promise<Pick<JournalEntry, "date" | "title" | "body" | "updatedAt">> {
+export async function updateJournalEntry(actor: Actor, entryId: string, raw: unknown): Promise<Stored> {
   assertCan(actor.role, "journal:write", actor.admin);
   const { base, ...mine } = parse(journalUpdate, raw);
   const ref = col("journal").doc(entryId);
@@ -31,22 +35,28 @@ export async function updateJournalEntry(
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Journal entry");
     const theirs = toJournal(snap);
+    if (!canSee(actor.role, theirs.visibleTo, actor.admin)) throw new NotFoundError("Journal entry");
     const from = base ?? theirs;
+    const visibleTo = mergeField(from.visibleTo, mine.visibleTo, theirs.visibleTo);
+    assertCanRestrict(actor, visibleTo);
     tx.update(ref, {
       date: mergeField(from.date, mine.date, theirs.date),
       title: mergeField(from.title, mine.title, theirs.title),
+      folder: mergeField(from.folder, mine.folder, theirs.folder),
+      visibleTo,
       body: mergeText(from.body, mine.body, theirs.body),
       updatedBy: actor.uid,
       updatedAt: now(),
     });
   });
-  const { date, title, body, updatedAt } = toJournal(await ref.get());
-  return { date, title, body, updatedAt };
+  const { date, title, body, folder, visibleTo, updatedAt } = toJournal(await ref.get());
+  return { date, title, body, folder, visibleTo, updatedAt };
 }
 
 export async function deleteJournalEntry(actor: Actor, entryId: string): Promise<void> {
   assertCan(actor.role, "journal:write", actor.admin);
   const ref = col("journal").doc(entryId);
-  if (!(await ref.get()).exists) throw new NotFoundError("Journal entry");
+  const snap = await ref.get();
+  if (!snap.exists || !canSee(actor.role, toJournal(snap).visibleTo, actor.admin)) throw new NotFoundError("Journal entry");
   await ref.delete();
 }

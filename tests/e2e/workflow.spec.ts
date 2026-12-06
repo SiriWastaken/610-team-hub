@@ -266,6 +266,32 @@ test("two people writing in one journal entry both keep their words, live", asyn
   await mentor.close();
 });
 
+test("journal entries go in folders and can be kept to executives and mentors", async ({ page, browser }) => {
+  await login(page, "exec");
+  await page.goto("/journal");
+  await page.getByLabel("Folder").fill("Build season");
+  await page.getByLabel("Who can see this").selectOption({ label: "Executives and mentors" });
+  // Executives cannot hide an entry from themselves.
+  await expect(page.getByLabel("Who can see this").getByRole("option", { name: "Mentors only" })).toHaveCount(0);
+  await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
+  const list = page.getByRole("navigation", { name: "Journal entries" });
+  await expect(list.getByRole("button", { name: /^Build season/ })).toBeVisible();
+  await expect(list.getByRole("img", { name: "Executives and mentors" })).toBeVisible();
+
+  const member = await browser.newPage();
+  await login(member, "member");
+  await member.goto("/journal");
+  await expect(member.getByText("No journal entries yet")).toBeVisible();
+  await member.goto(page.url());
+  await expect(member.getByText("Build session notes")).toHaveCount(0);
+  // Shared with everyone again, it is back for them.
+  await page.getByLabel("Who can see this").selectOption({ label: "Everyone" });
+  await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
+  await member.goto("/journal");
+  await expect(member.getByRole("heading", { name: "Build session notes" })).toBeVisible();
+  await member.close();
+});
+
 test("Discord share builds a summary and the copy fallback works", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await login(page, "exec");

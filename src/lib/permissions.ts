@@ -36,6 +36,11 @@ export function can(role: Role, permission: Permission, admin = false): boolean 
   return RANK[admin ? "mentor" : role] >= RANK[REQUIRED_ROLE[permission]];
 }
 
+/** Whether someone can see something restricted to `minRole` and up. */
+export function canSee(role: Role, minRole: Role, admin = false): boolean {
+  return RANK[admin ? "mentor" : role] >= RANK[minRole];
+}
+
 export class ForbiddenError extends Error {
   constructor(message = "You do not have permission to do that.") {
     super(message);

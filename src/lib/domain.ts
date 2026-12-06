@@ -10,6 +10,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   mentor: "Mentor",
 };
 
+/** Who can read a journal entry: that role and everyone above it. */
+export const VISIBILITY_LABELS: Record<Role, string> = {
+  member: "Everyone",
+  executive: "Executives and mentors",
+  mentor: "Mentors only",
+};
+
 export const TASK_STATUSES = ["not_started", "in_progress", "blocked", "completed"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -143,6 +150,9 @@ export interface JournalEntry {
   date: DateString;
   title: string;
   body: string;
+  /** "" when the entry is not in a folder. */
+  folder: string;
+  visibleTo: Role;
   authorId: string;
   updatedBy: string;
   createdAt: number;

@@ -10,6 +10,7 @@ import type {
   TeamEvent,
   UserProfile,
 } from "@/lib/domain";
+import { ROLES } from "@/lib/domain";
 import { db } from "./firebase-admin";
 
 export const COLLECTIONS = {
@@ -143,6 +144,8 @@ export function toJournal(s: Snap): JournalEntry {
     date: str(d.date),
     title: str(d.title),
     body: str(d.body),
+    folder: str(d.folder),
+    visibleTo: (ROLES as readonly string[]).includes(d.visibleTo) ? d.visibleTo : "member",
     authorId: str(d.authorId),
     updatedBy: str(d.updatedBy),
     createdAt: ms(d.createdAt),

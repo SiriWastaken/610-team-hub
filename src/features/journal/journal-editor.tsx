@@ -9,20 +9,25 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTimestamp } from "@/lib/dates";
-import type { JournalEntry } from "@/lib/domain";
+import { ROLES, VISIBILITY_LABELS, type JournalEntry, type Role } from "@/lib/domain";
+import { canSee } from "@/lib/permissions";
+import { useWorkspace } from "@/components/shell/workspace";
 import { continueList, toggleWrap, type Edit } from "@/lib/markdown-edit";
 import { mergeField, mergeText, shiftCaret } from "@/lib/merge";
 import { Markdown } from "./markdown";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
-type Doc = Pick<JournalEntry, "date" | "title" | "body">;
+type Doc = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo">;
 const AUTOSAVE_MS = 800;
 
-const docOf = ({ date, title, body }: Doc): Doc => ({ date, title, body });
-const sameDoc = (a: Doc, b: Doc) => a.date === b.date && a.title === b.title && a.body === b.body;
+const docOf = ({ date, title, body, folder, visibleTo }: Doc): Doc => ({ date, title, body, folder, visibleTo });
+const FIELDS = ["date", "title", "folder", "visibleTo"] as const;
+const sameDoc = (a: Doc, b: Doc) => a.body === b.body && FIELDS.every((k) => a[k] === b[k]);
 const merge = (base: Doc, mine: Doc, theirs: Doc): Doc => ({
   date: mergeField(base.date, mine.date, theirs.date),
   title: mergeField(base.title, mine.title, theirs.title),
+  folder: mergeField(base.folder, mine.folder, theirs.folder),
+  visibleTo: mergeField(base.visibleTo, mine.visibleTo, theirs.visibleTo),
   body: mergeText(base.body, mine.body, theirs.body),
 });
 
@@ -35,12 +40,16 @@ export function JournalEditor({
   author,
   editedBy,
   canEdit,
+  folders,
 }: {
   entry: JournalEntry;
   author: string;
   editedBy: string | null;
   canEdit: boolean;
+  /** Existing folder names, offered while typing one. */
+  folders: string[];
 }) {
+  const ws = useWorkspace();
   const router = useRouter();
   const toast = useToast();
   const [doc, setDoc] = useState<Doc>(() => docOf(entry));
@@ -86,7 +95,7 @@ export function JournalEditor({
         return;
       }
       const stored = docOf(r.data);
-      const listChanged = stored.title !== lastSaved.current.title || stored.date !== lastSaved.current.date;
+      const listChanged = FIELDS.some((k) => stored[k] !== lastSaved.current[k]);
       lastSaved.current = stored;
       markSaved(r.data.updatedAt);
       // Someone else's edits may have been merged in, and the person may have kept typing meanwhile.
@@ -212,6 +221,40 @@ export function JournalEditor({
           />
         ) : (
           <span>{formatDate(entry.date, "long")}</span>
+        )}
+        {canEdit ? (
+          <>
+            <input
+              aria-label="Folder"
+              placeholder="No folder"
+              list="journal-folders"
+              value={doc.folder}
+              onChange={(e) => setDoc((d) => ({ ...d, folder: e.target.value }))}
+              className="w-28 rounded bg-transparent px-1 text-xs text-fg-2 outline-none placeholder:text-fg-3 hover:bg-hover focus-visible:bg-hover"
+            />
+            <datalist id="journal-folders">
+              {folders.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <select
+              aria-label="Who can see this"
+              value={doc.visibleTo}
+              onChange={(e) => setDoc((d) => ({ ...d, visibleTo: e.target.value as Role }))}
+              className="rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover focus-visible:bg-hover"
+            >
+              {ROLES.filter((r) => canSee(ws.me.role, r, ws.me.admin)).map((r) => (
+                <option key={r} value={r}>
+                  {VISIBILITY_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <>
+            {entry.folder && <span>{entry.folder}</span>}
+            {entry.visibleTo !== "member" && <span>{VISIBILITY_LABELS[entry.visibleTo]}</span>}
+          </>
         )}
         <span>
           by {author}
