@@ -230,7 +230,9 @@ test("members add tasks and join them, and change nothing else", async ({ page }
   // They can put themselves on a card, but there is no way to take anyone off.
   await card.getByRole("button", { name: "Join" }).click();
   await expect(card.getByRole("button", { name: "Join" })).toHaveCount(0);
-  await expect(card.getByText("member", { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await adminDb().collection("tasks").where("title", "==", "Write three-piece auto").get()).docs[0]?.get("assigneeIds")?.length)
+    .toBe(1);
   await card.getByLabel("Write a comment").fill("I can help Thursday.");
   await page.keyboard.press("Enter");
   await expect(card.getByText("I can help Thursday.")).toBeVisible();
