@@ -38,6 +38,8 @@ Browser ── Google sign-in (Firebase Auth client SDK) ──> ID token
 
 **Pure view logic.** `src/lib/gantt.ts`, `calendar.ts`, `overview.ts`, `task-filters.ts` and `discord-format.ts` take plain data and return plain data, so every chart and summary is unit tested without rendering.
 
+**Live updates.** `GET /api/realtime` is a Server-Sent Events stream for signed-in users. The server keeps one Admin SDK `onSnapshot` listener per watched collection (shared by all open tabs on that instance) and sends only the name of the collection that changed. The browser (`LiveUpdates` in the app layout) then calls `router.refresh()`, so data still flows through the normal authorized server render and nothing is exposed by the stream itself. SSE instead of WebSockets because updates only go one way and SSE works on serverless hosts; `EventSource` reconnects on its own when a host closes long requests. Hidden tabs refresh when they become visible.
+
 **Revalidation.** Successful actions call `revalidatePath("/", "layout")` so every page reflects the change. Journal autosave and the Discord preview skip that to avoid refreshing on every keystroke.
 
 ## Next.js specifics

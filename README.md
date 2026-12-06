@@ -53,5 +53,5 @@ Nobody can join without an invitation, and nobody can change their own role. See
 
 - Production deployment, real Google OAuth and real Discord delivery have not been tested against live services yet. See the checklist in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#production-deployment).
 - Pages read the whole team's data on each request. That is fine for one team (hundreds of tasks); it would need pagination for thousands.
-- No real-time updates: other people's changes appear on navigation or refresh.
+- Live updates refresh the whole page's data, not single rows. Each server instance re-reads the watched collections when its first viewer connects.
 - The journal is plain text, not rich text.
