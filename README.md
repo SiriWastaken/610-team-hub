@@ -1,6 +1,6 @@
 # Team Hub
 
-Project management for FRC Team 610, the Crescent Coyotes. Subteam task boards, a timeline (Gantt) view, a team calendar, a daily build journal, and Discord summaries, behind Google sign-in with three roles.
+Project management for FRC Team 610, the Crescent Coyotes. Kanban boards per subteam (drag cards between columns, type a title and press Enter to add a task), a timeline (Gantt) view, a team calendar, a daily build journal, and Discord summaries, behind Google sign-in with three roles.
 
 Built with Next.js (App Router), TypeScript, Tailwind, Firebase Auth and Firestore.
 
