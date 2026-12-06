@@ -60,3 +60,8 @@ export async function setThemeAction(theme: string) {
   if (!["light", "dark", "system"].includes(theme)) return;
   (await cookies()).set("theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 }
+
+export async function setTaskViewAction(view: string) {
+  if (view !== "board" && view !== "list") return;
+  (await cookies()).set("task-view", view, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+}

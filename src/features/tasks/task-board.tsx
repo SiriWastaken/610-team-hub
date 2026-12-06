@@ -1,36 +1,61 @@
 "use client";
 
-import { ChevronRight, Plus, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ChevronRight, Columns3, List, Search } from "lucide-react";
+import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
+import { setTaskStatusAction, setTaskViewAction } from "@/app/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { Select } from "@/components/ui/field";
-import { StatusIcon } from "@/components/ui/icons";
-import { EmptyState, Kbd } from "@/components/ui/misc";
-import { PRIORITY_LABELS, STATUS_LABELS, TASK_PRIORITIES, TASK_STATUSES, type TaskStatus } from "@/lib/domain";
-import { DEFAULT_FILTER, filterTasks, sortTasks, type TaskFilter, type TaskSort } from "@/lib/task-filters";
+import { Avatar, StatusIcon } from "@/components/ui/icons";
+import { EmptyState } from "@/components/ui/misc";
+import { useToast } from "@/components/ui/toast";
+import { relativeDay } from "@/lib/dates";
+import { STATUS_LABELS, TASK_STATUSES, type Task, type TaskStatus } from "@/lib/domain";
+import { DEFAULT_FILTER, filterTasks, isOverdue, sortTasks } from "@/lib/task-filters";
+import { QuickAdd } from "./quick-add";
 import { useTaskDialog } from "./task-dialog";
 import { TaskRow } from "./task-row";
 
-const GROUP_ORDER: TaskStatus[] = ["in_progress", "blocked", "not_started", "completed"];
+export type View = "board" | "list";
+const LIST_ORDER: TaskStatus[] = ["in_progress", "blocked", "not_started", "completed"];
 
 /** True when the user is typing, so single-key shortcuts stay out of the way. */
 export const isTyping = (e: KeyboardEvent) =>
   e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
 
-export function TaskBoard({ subteamId }: { subteamId: string }) {
+export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: string; initialView?: View }) {
   const ws = useWorkspace();
   const canEdit = useCan("task:write");
+  const toast = useToast();
   const { newTask } = useTaskDialog();
-  const [filter, setFilter] = useState<TaskFilter>(DEFAULT_FILTER);
-  const [sort, setSort] = useState<TaskSort>("due");
-  const [collapsed, setCollapsed] = useState<Partial<Record<TaskStatus, boolean>>>({ completed: true });
+  const [query, setQuery] = useState("");
+  const [mine, setMine] = useState(false);
+  const [view, setView] = useState<View>(initialView);
+  const [, startTransition] = useTransition();
+
+  // Remembered in a cookie so the server renders the chosen view on the next visit.
+  const changeView = (v: View) => {
+    setView(v);
+    void setTaskViewAction(v);
+  };
 
   const all = useMemo(() => ws.tasks.filter((t) => t.subteamId === subteamId), [ws.tasks, subteamId]);
-  const visible = useMemo(() => sortTasks(filterTasks(all, filter), sort), [all, filter, sort]);
-  const set = <K extends keyof TaskFilter>(k: K, v: TaskFilter[K]) => setFilter((f) => ({ ...f, [k]: v }));
-  const filtered = JSON.stringify(filter) !== JSON.stringify(DEFAULT_FILTER);
+  // Moves show instantly; the server confirms and live updates bring everyone else in line.
+  const [tasks, moveOptimistic] = useOptimistic(all, (list, m: { id: string; status: TaskStatus }) =>
+    list.map((t) => (t.id === m.id ? { ...t, status: m.status } : t)),
+  );
+  const visible = useMemo(
+    () => sortTasks(filterTasks(tasks, { ...DEFAULT_FILTER, query, status: "all", assigneeId: mine ? ws.me.uid : "all" }), "due"),
+    [tasks, query, mine, ws.me.uid],
+  );
+
+  const move = (task: Task, status: TaskStatus) => {
+    if (task.status === status) return;
+    startTransition(async () => {
+      moveOptimistic({ id: task.id, status });
+      const r = await setTaskStatusAction(task.id, status);
+      if (!r.ok) toast(r.error, "error");
+    });
+  };
 
   useEffect(() => {
     if (!canEdit) return;
@@ -44,177 +69,199 @@ export function TaskBoard({ subteamId }: { subteamId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [canEdit, newTask, subteamId]);
 
-  const projects = ws.projects.filter((p) => all.some((t) => t.projectId === p.id));
-  const assignees = ws.users.filter((u) => all.some((t) => t.assigneeId === u.uid));
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="scroll-quiet flex items-center gap-2 overflow-x-auto border-b border-line px-3 py-2 md:flex-wrap md:px-5">
-        <div className="relative w-40 shrink-0 sm:w-56">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2 md:px-5">
+        <div className="relative w-40 shrink sm:w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-3" />
           <input
-            value={filter.query}
-            onChange={(e) => set("query", e.target.value)}
-            placeholder="Filter tasks"
-            aria-label="Filter tasks by text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search"
+            aria-label="Search tasks"
             className="h-7 w-full rounded-md border border-line bg-surface pr-2 pl-7 text-sm outline-none placeholder:text-fg-3 focus:border-accent"
           />
         </div>
-        <FilterSelect label="Status" value={filter.status} onChange={(v) => set("status", v as TaskFilter["status"])}>
-          <option value="open">Open</option>
-          <option value="all">All statuses</option>
-          {TASK_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
+        <button
+          type="button"
+          aria-pressed={mine}
+          onClick={() => setMine((m) => !m)}
+          className={cn(
+            "h-7 shrink-0 rounded-md border px-2.5 text-sm",
+            mine ? "border-accent bg-accent-soft text-accent-text" : "border-line text-fg-2 hover:bg-hover",
+          )}
+        >
+          My tasks
+        </button>
+        <div role="group" aria-label="View" className="ml-auto flex shrink-0 rounded-md border border-line p-0.5">
+          {(
+            [
+              ["board", Columns3, "Board"],
+              ["list", List, "List"],
+            ] as const
+          ).map(([v, Icon, label]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => changeView(v)}
+              className={cn(
+                "flex h-6 items-center gap-1.5 rounded px-2 text-sm",
+                view === v ? "bg-active text-fg" : "text-fg-3 hover:text-fg",
+              )}
+            >
+              <Icon className="size-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
           ))}
-        </FilterSelect>
-        <FilterSelect label="Priority" value={filter.priority} onChange={(v) => set("priority", v as TaskFilter["priority"])}>
-          <option value="all">Any priority</option>
-          {TASK_PRIORITIES.map((p) => (
-            <option key={p} value={p}>
-              {PRIORITY_LABELS[p]}
-            </option>
-          ))}
-        </FilterSelect>
-        <FilterSelect label="Assignee" value={filter.assigneeId} onChange={(v) => set("assigneeId", v)}>
-          <option value="all">Anyone</option>
-          <option value="unassigned">Unassigned</option>
-          <option value={ws.me.uid}>Me</option>
-          {assignees
-            .filter((u) => u.uid !== ws.me.uid)
-            .map((u) => (
-              <option key={u.uid} value={u.uid}>
-                {u.displayName}
-              </option>
-            ))}
-        </FilterSelect>
-        {projects.length > 0 && (
-          <FilterSelect label="Project" value={filter.projectId} onChange={(v) => set("projectId", v)}>
-            <option value="all">Any project</option>
-            <option value="none">No project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </FilterSelect>
-        )}
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>
-            Clear
-          </Button>
-        )}
-        <div className="shrink-0 md:ml-auto">
-          <FilterSelect label="Sort" value={sort} onChange={(v) => setSort(v as TaskSort)}>
-            <option value="due">Sort: Due date</option>
-            <option value="priority">Sort: Priority</option>
-            <option value="updated">Sort: Recently updated</option>
-            <option value="created">Sort: Newest</option>
-            <option value="title">Sort: Title</option>
-          </FilterSelect>
         </div>
       </div>
 
-      {all.length === 0 ? (
-        <EmptyState
-          className="px-3 md:px-5"
-          title="No tasks on this board yet"
-          body={
-            canEdit ? (
-              <>
-                Create the first task for this subteam. Press <Kbd>C</Kbd> anywhere on this page.
-              </>
-            ) : (
-              "Executives add tasks here. Check back later."
-            )
-          }
-          action={
-            canEdit && (
-              <Button variant="primary" size="sm" onClick={() => newTask({ subteamId })}>
-                <Plus />
-                New task
-              </Button>
-            )
-          }
-        />
-      ) : visible.length === 0 && !filtered && all.every((t) => t.status === "completed") ? (
-        <EmptyState
-          className="px-3 md:px-5"
-          title="Every task on this board is completed"
-          action={<Button size="sm" onClick={() => set("status", "all")}>Show completed</Button>}
-        />
-      ) : visible.length === 0 ? (
-        <EmptyState className="px-3 md:px-5" title="No tasks match these filters" action={<Button size="sm" onClick={() => setFilter(DEFAULT_FILTER)}>Clear filters</Button>} />
+      {all.length === 0 && !canEdit ? (
+        <EmptyState className="px-3 md:px-5" title="No tasks on this board yet" body="Executives add tasks here. Check back later." />
+      ) : view === "board" ? (
+        <Board tasks={visible} subteamId={subteamId} canEdit={canEdit} onMove={move} />
       ) : (
-        <div>
-          {GROUP_ORDER.map((status) => {
-            const rows = visible.filter((t) => t.status === status);
-            if (rows.length === 0) return null;
-            const isCollapsed = collapsed[status] && filter.status !== status;
-            return (
-              <section key={status} aria-label={STATUS_LABELS[status]}>
-                <button
-                  type="button"
-                  onClick={() => setCollapsed((c) => ({ ...c, [status]: !isCollapsed }))}
-                  aria-expanded={!isCollapsed}
-                  className="sticky top-12 z-10 flex h-8 w-full items-center gap-2 border-b border-line bg-sidebar px-3 text-left text-xs font-medium text-fg-2 md:px-5"
-                >
-                  <ChevronRight className={cn("size-3.5 text-fg-3 transition-transform", !isCollapsed && "rotate-90")} />
-                  <StatusIcon status={status} />
-                  {STATUS_LABELS[status]}
-                  <span className="tabular text-fg-3">{rows.length}</span>
-                  {canEdit && status !== "completed" && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`New ${STATUS_LABELS[status].toLowerCase()} task`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        newTask({ subteamId, status });
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.stopPropagation();
-                          newTask({ subteamId, status });
-                        }
-                      }}
-                      className="ml-auto grid size-6 place-items-center rounded text-fg-3 hover:bg-active hover:text-fg"
-                    >
-                      <Plus className="size-3.5" />
-                    </span>
-                  )}
-                </button>
-                {!isCollapsed && (
-                  <ul>
-                    {rows.map((t) => (
-                      <TaskRow key={t.id} task={t} />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        <ListView tasks={visible} subteamId={subteamId} canEdit={canEdit} />
       )}
     </div>
   );
 }
 
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  children,
+function Board({
+  tasks,
+  subteamId,
+  canEdit,
+  onMove,
 }: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  children: React.ReactNode;
+  tasks: Task[];
+  subteamId: string;
+  canEdit: boolean;
+  onMove: (task: Task, status: TaskStatus) => void;
 }) {
+  const [over, setOver] = useState<TaskStatus | null>(null);
+  const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+
   return (
-    <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-7 shrink-0 text-sm">
-      {children}
-    </Select>
+    <div className="scroll-quiet flex min-h-0 flex-1 gap-3 overflow-x-auto p-3 md:px-5">
+      {TASK_STATUSES.map((status) => {
+        const column = tasks.filter((t) => t.status === status);
+        if (status === "completed") column.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+        return (
+          <section
+            key={status}
+            aria-label={STATUS_LABELS[status]}
+            onDragOver={(e) => {
+              if (!canEdit) return;
+              e.preventDefault();
+              setOver(status);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              const task = byId.get(e.dataTransfer.getData("text/task-id"));
+              if (task) onMove(task, status);
+            }}
+            className={cn(
+              "flex w-72 shrink-0 flex-col rounded-lg bg-sidebar transition-colors xl:w-auto xl:min-w-60 xl:flex-1",
+              over === status && "bg-accent-soft",
+            )}
+          >
+            <h2 className="flex h-9 items-center gap-2 px-3 text-xs font-medium text-fg-2">
+              <StatusIcon status={status} />
+              {STATUS_LABELS[status]}
+              <span className="tabular text-fg-3">{column.length}</span>
+            </h2>
+            <ul className="flex flex-col gap-1.5 px-1.5">
+              {column.map((t) => (
+                <Card key={t.id} task={t} draggable={canEdit} />
+              ))}
+            </ul>
+            {canEdit && status !== "completed" && <QuickAdd subteamId={subteamId} status={status} className="p-1.5" />}
+            <div className="h-1.5" />
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Card({ task, draggable }: { task: Task; draggable: boolean }) {
+  const ws = useWorkspace();
+  const { openTask } = useTaskDialog();
+  const assignee = ws.lookup.user(task.assigneeId);
+  const project = ws.lookup.project(task.projectId);
+  const overdue = isOverdue(task, ws.today);
+  const urgent = task.priority === "urgent" || task.priority === "high";
+  const done = task.status === "completed";
+
+  return (
+    <li
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/task-id", task.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      className={cn(
+        "rounded-md border border-line bg-surface shadow-[0_1px_1px_rgb(0_0_0/0.03)] hover:border-line-strong",
+        draggable && "cursor-grab active:cursor-grabbing",
+      )}
+    >
+      <button type="button" onClick={() => openTask(task.id)} className="flex w-full flex-col gap-1.5 px-2.5 py-2 text-left">
+        <span className={cn("text-sm leading-snug", done && "text-fg-3 line-through decoration-fg-3/50")}>{task.title}</span>
+        {(task.dueDate || assignee || project || urgent) && !done && (
+          <span className="flex items-center gap-2 text-xs text-fg-3">
+            {urgent && <span className={task.priority === "urgent" ? "font-medium text-danger" : "text-warning"}>{task.priority === "urgent" ? "Urgent" : "High"}</span>}
+            {task.dueDate && <span className={cn("tabular", overdue && "font-medium text-danger")}>{relativeDay(task.dueDate, ws.today)}</span>}
+            {project && <span className="min-w-0 truncate">{project.name}</span>}
+            {assignee && (
+              <span className="ml-auto" title={assignee.displayName}>
+                <Avatar name={assignee.displayName} photoURL={assignee.photoURL} />
+              </span>
+            )}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+function ListView({ tasks, subteamId, canEdit }: { tasks: Task[]; subteamId: string; canEdit: boolean }) {
+  const [showDone, setShowDone] = useState(false);
+  return (
+    <div>
+      {canEdit && <QuickAdd subteamId={subteamId} className="border-b border-line px-1.5 py-1 md:px-3.5" />}
+      {LIST_ORDER.map((status) => {
+        const rows = tasks.filter((t) => t.status === status);
+        if (rows.length === 0) return null;
+        const collapsed = status === "completed" && !showDone;
+        return (
+          <section key={status} aria-label={STATUS_LABELS[status]}>
+            <button
+              type="button"
+              disabled={status !== "completed"}
+              onClick={() => setShowDone((s) => !s)}
+              aria-expanded={!collapsed}
+              className="sticky top-12 z-10 flex h-8 w-full items-center gap-2 border-b border-line bg-sidebar px-3 text-left text-xs font-medium text-fg-2 md:px-5"
+            >
+              {status === "completed" && <ChevronRight className={cn("size-3.5 text-fg-3 transition-transform", !collapsed && "rotate-90")} />}
+              <StatusIcon status={status} />
+              {STATUS_LABELS[status]}
+              <span className="tabular text-fg-3">{rows.length}</span>
+            </button>
+            {!collapsed && (
+              <ul>
+                {rows.map((t) => (
+                  <TaskRow key={t.id} task={t} />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }

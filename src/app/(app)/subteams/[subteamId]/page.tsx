@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { SubteamDot } from "@/components/ui/icons";
@@ -27,7 +28,7 @@ export default async function SubteamPage({ params }: PageProps<"/subteams/[subt
         {canWrite && <DiscordShareButton subteamId={subteam.id} subteamName={subteam.name} />}
         {canWrite && <NewTaskButton defaults={{ subteamId: subteam.id }} />}
       </PageHeader>
-      <TaskBoard subteamId={subteam.id} />
+      <TaskBoard subteamId={subteam.id} initialView={(await cookies()).get("task-view")?.value === "list" ? "list" : "board"} />
     </>
   );
 }
