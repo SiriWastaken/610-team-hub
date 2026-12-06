@@ -169,7 +169,7 @@ for (const [i, [k, title, subteamId, status, priority, start, due, project, who,
   batch.set(db.doc(`tasks/demo-task-${k}`), {
     title, description, subteamId, status, priority,
     startDate: start === null ? null : day(start), dueDate: due === null ? null : day(due),
-    projectId: project ? `demo-project-${project}` : null, assigneeId: who ? uid(who) : null,
+    projectId: project ? `demo-project-${project}` : null, assigneeIds: who ? [uid(who)] : [],
     dependsOn: deps.map((d) => `demo-task-${d}`),
     order: i * 1024,
     createdBy: who ? uid(who) : admin, updatedBy: who ? uid(who) : admin,

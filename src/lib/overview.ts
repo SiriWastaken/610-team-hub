@@ -33,7 +33,7 @@ export function buildOverview(tasks: Task[], projects: Project[], today: DateStr
   return {
     overdue: open.filter((t) => isOverdue(t, today)).sort(byDue),
     dueSoon: open.filter((t) => t.dueDate && t.dueDate >= today && t.dueDate <= soon).sort(byDue),
-    mine: open.filter((t) => t.assigneeId === me).sort(byDue),
+    mine: open.filter((t) => t.assigneeIds.includes(me)).sort(byDue),
     blocked: open.filter((t) => t.status === "blocked"),
     openCount: open.length,
     progress,

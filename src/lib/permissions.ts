@@ -7,6 +7,8 @@ import type { Role } from "./domain";
 const RANK: Record<Role, number> = { member: 0, executive: 1, mentor: 2 };
 
 const REQUIRED_ROLE = {
+  "comment:write": "member",
+  "comment:moderate": "mentor",
   "task:write": "executive",
   "project:write": "executive",
   "event:write": "executive",

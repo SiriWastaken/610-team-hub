@@ -91,8 +91,11 @@ export interface Task {
   startDate: DateString | null;
   dueDate: DateString | null;
   projectId: string | null;
-  assigneeId: string | null;
+  /** Members on the card, like Trello. */
+  assigneeIds: string[];
   dependsOn: string[];
+  attachments: Attachment[];
+  commentCount: number;
   /** Position within its board column, ascending. Defaults to createdAt (ms) for older tasks. */
   order: number;
   createdBy: string;
@@ -100,6 +103,24 @@ export interface Task {
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
+}
+
+export interface Attachment {
+  id: string;
+  url: string;
+  title: string;
+  /** "drive" for Google Drive and Docs links, so they can show the Drive icon. */
+  kind: "link" | "drive";
+  addedBy: string;
+  addedAt: number;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorId: string;
+  body: string;
+  createdAt: number;
 }
 
 export interface TeamEvent {

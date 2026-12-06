@@ -91,7 +91,23 @@ export function toTask(s: Snap): Task {
     startDate: strOrNull(d.startDate),
     dueDate: strOrNull(d.dueDate),
     projectId: strOrNull(d.projectId),
-    assigneeId: strOrNull(d.assigneeId),
+    // Older tasks stored a single assigneeId.
+    assigneeIds: Array.isArray(d.assigneeIds)
+      ? d.assigneeIds.filter((x): x is string => typeof x === "string")
+      : typeof d.assigneeId === "string" && d.assigneeId
+        ? [d.assigneeId]
+        : [],
+    attachments: Array.isArray(d.attachments)
+      ? d.attachments.map((a: Record<string, unknown>) => ({
+          id: str(a.id),
+          url: str(a.url),
+          title: str(a.title),
+          kind: a.kind === "drive" ? ("drive" as const) : ("link" as const),
+          addedBy: str(a.addedBy),
+          addedAt: typeof a.addedAt === "number" ? a.addedAt : 0,
+        }))
+      : [],
+    commentCount: typeof d.commentCount === "number" ? Math.max(0, d.commentCount) : 0,
     dependsOn: Array.isArray(d.dependsOn) ? d.dependsOn.filter((x): x is string => typeof x === "string") : [],
     order: typeof d.order === "number" ? d.order : ms(d.createdAt),
     createdBy: str(d.createdBy),

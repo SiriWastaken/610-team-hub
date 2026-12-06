@@ -12,8 +12,8 @@ const optionalDate = z
   .transform((v) => (v ? v : null));
 const optionalId = z.union([id, z.literal(""), z.null()]).transform((v) => (v ? v : null));
 
-export const taskInput = z
-  .object({
+/** Every editable task field. Updates merge a partial patch into the stored task, then validate the result with taskInput. */
+export const taskFields = z.object({
     title: required("Title", 200),
     description: text(5000).default(""),
     subteamId: id,
@@ -22,15 +22,28 @@ export const taskInput = z
     startDate: optionalDate.default(null),
     dueDate: optionalDate.default(null),
     projectId: optionalId.default(null),
-    assigneeId: optionalId.default(null),
+    assigneeIds: z.array(id).max(10).default([]),
     dependsOn: z.array(id).max(20).default([]),
     order: z.number().finite().optional(),
-  })
+  });
+export const taskInput = taskFields
   .refine((t) => !t.startDate || !t.dueDate || t.startDate <= t.dueDate, {
     message: "Start date must be on or before the due date",
     path: ["startDate"],
   });
 export type TaskInput = z.infer<typeof taskInput>;
+
+export const commentInput = z.object({ body: required("Comment", 5000) });
+
+export const attachmentInput = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2000)
+    .url("Paste a full link, starting with https://")
+    .refine((u) => /^https?:\/\//i.test(u), "Only http and https links can be attached"),
+  title: text(200).default(""),
+});
 
 export const taskStatusInput = z.object({ taskId: id, status: z.enum(TASK_STATUSES), order: z.number().finite().optional() });
 

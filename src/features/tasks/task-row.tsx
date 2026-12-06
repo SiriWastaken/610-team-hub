@@ -16,7 +16,7 @@ export function TaskRow({ task, showSubteam = false }: { task: Task; showSubteam
   const ws = useWorkspace();
   const { openTask } = useTaskDialog();
   const project = ws.lookup.project(task.projectId);
-  const assignee = ws.lookup.user(task.assigneeId);
+  const assignee = ws.lookup.user(task.assigneeIds[0] ?? null);
   const subteam = ws.lookup.subteam(task.subteamId);
   const overdue = isOverdue(task, ws.today);
 

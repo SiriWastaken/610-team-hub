@@ -1,11 +1,11 @@
 import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
-import type { Actor, Task, TaskStatus } from "@/lib/domain";
-import { assertCan } from "@/lib/permissions";
-import { parse, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
+import type { Actor, Attachment, Task, TaskComment, TaskStatus } from "@/lib/domain";
+import { assertCan, can, ForbiddenError } from "@/lib/permissions";
+import { attachmentInput, commentInput, parse, taskFields, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
 import { col, toTask } from "../collections";
 import { db } from "../firebase-admin";
-import { audit, chunk, NotFoundError, now } from "./common";
+import { audit, NotFoundError, now } from "./common";
 
 /** Check that every referenced document exists, so a task can never point at nothing. */
 async function assertReferences(input: TaskInput, selfId?: string): Promise<void> {
@@ -15,7 +15,7 @@ async function assertReferences(input: TaskInput, selfId?: string): Promise<void
   const refs = [
     col("subteams").doc(input.subteamId),
     ...(input.projectId ? [col("projects").doc(input.projectId)] : []),
-    ...(input.assigneeId ? [col("users").doc(input.assigneeId)] : []),
+    ...input.assigneeIds.map((id) => col("users").doc(id)),
     ...input.dependsOn.map((id) => col("tasks").doc(id)),
   ];
   const snaps = await db().getAll(...refs);
@@ -24,7 +24,7 @@ async function assertReferences(input: TaskInput, selfId?: string): Promise<void
   const field = {
     subteams: "subteamId",
     projects: "projectId",
-    users: "assigneeId",
+    users: "assigneeIds",
     tasks: "dependsOn",
   }[missing.ref.parent.id] ?? "form";
   throw new ValidationError("A linked item no longer exists", { [field]: "This item no longer exists" });
@@ -42,6 +42,8 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
   const ref = col("tasks").doc();
   await ref.set({
     ...input,
+    attachments: [],
+    commentCount: 0,
     // New tasks go to the end of their column unless the board placed them.
     order: input.order ?? Date.now(),
     createdBy: actor.uid,
@@ -53,19 +55,28 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
   return toTask(await ref.get());
 }
 
+const EDITABLE = Object.keys(taskFields.shape) as (keyof TaskInput)[];
+
+/**
+ * Applies only the fields that were sent, so two people editing different fields of the same card never
+ * overwrite each other. The merged task is validated as a whole before anything is written.
+ */
 export async function updateTask(actor: Actor, taskId: string, raw: unknown): Promise<Task> {
   assertCan(actor.role, "task:write");
-  const input = parse(taskInput, raw);
-  await assertReferences(input, taskId);
+  if (typeof raw !== "object" || raw === null) throw new ValidationError("Nothing to update", {});
+  const patch = Object.fromEntries(Object.entries(raw).filter(([k, v]) => EDITABLE.includes(k as keyof TaskInput) && v !== undefined));
   const ref = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Task");
-    const { order, ...rest } = input;
+    const current = toTask(snap);
+    const merged = parse(taskInput, { ...Object.fromEntries(EDITABLE.map((k) => [k, current[k as keyof Task]])), ...patch });
+    await assertReferences(merged, taskId);
+    const changes = Object.fromEntries(Object.keys(patch).map((k) => [k, merged[k as keyof TaskInput]]));
     tx.update(ref, {
-      ...rest,
-      ...(order === undefined ? {} : { order }),
-      ...statusFields(input.status, snap.get("status")),
+      ...changes,
+      ...("assigneeIds" in changes ? { assigneeId: FieldValue.delete() } : {}),
+      ...("status" in changes ? statusFields(merged.status, current.status) : {}),
       updatedBy: actor.uid,
       updatedAt: now(),
     });
@@ -90,6 +101,7 @@ export async function deleteTask(actor: Actor, taskId: string): Promise<void> {
   const snap = await ref.get();
   if (!snap.exists) throw new NotFoundError("Task");
   const dependents = await col("tasks").where("dependsOn", "array-contains", taskId).get();
+  await db().recursiveDelete(ref.collection("comments"));
   const batch = db().batch();
   batch.delete(ref);
   for (const d of dependents.docs) batch.update(d.ref, { dependsOn: FieldValue.arrayRemove(taskId) });
@@ -100,10 +112,87 @@ export async function deleteTask(actor: Actor, taskId: string): Promise<void> {
 /** Used when a subteam is deleted: removes all of its tasks in chunks. */
 export async function deleteTasksForSubteam(subteamId: string): Promise<number> {
   const tasks = await col("tasks").where("subteamId", "==", subteamId).select().get();
-  for (const group of chunk(tasks.docs)) {
-    const batch = db().batch();
-    for (const d of group) batch.delete(d.ref);
-    await batch.commit();
-  }
+  for (const d of tasks.docs) await db().recursiveDelete(d.ref); // the task and its comments
   return tasks.size;
+}
+
+// ---- Comments: anyone on the team can comment; authors and mentors can delete. ----
+
+const comments = (taskId: string) => col("tasks").doc(taskId).collection("comments");
+
+export async function listComments(_actor: Actor, taskId: string): Promise<TaskComment[]> {
+  const snap = await comments(taskId).orderBy("createdAt").get();
+  return snap.docs.map((d) => ({
+    id: d.id,
+    taskId,
+    authorId: String(d.get("authorId") ?? ""),
+    body: String(d.get("body") ?? ""),
+    createdAt: d.get("createdAt")?.toMillis?.() ?? 0,
+  }));
+}
+
+export async function addComment(actor: Actor, taskId: string, raw: unknown): Promise<void> {
+  assertCan(actor.role, "comment:write");
+  const { body } = parse(commentInput, raw);
+  const task = col("tasks").doc(taskId);
+  await db().runTransaction(async (tx) => {
+    if (!(await tx.get(task)).exists) throw new NotFoundError("Task");
+    tx.set(comments(taskId).doc(), { authorId: actor.uid, body, createdAt: now() });
+    // The count wakes open cards through live updates; updatedAt stays for real edits.
+    tx.update(task, { commentCount: FieldValue.increment(1) });
+  });
+}
+
+export async function deleteComment(actor: Actor, taskId: string, commentId: string): Promise<void> {
+  const ref = comments(taskId).doc(commentId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Comment");
+    if (snap.get("authorId") !== actor.uid && !can(actor.role, "comment:moderate")) {
+      throw new ForbiddenError("Only the author or a mentor can delete this comment.");
+    }
+    tx.delete(ref);
+    tx.update(col("tasks").doc(taskId), { commentCount: FieldValue.increment(-1) });
+  });
+}
+
+// ---- Attachments: links, with Google Drive and Docs links recognised. ----
+
+const MAX_ATTACHMENTS = 20;
+
+export function attachmentKind(url: string): Attachment["kind"] {
+  const host = new URL(url).hostname;
+  return host === "drive.google.com" || host === "docs.google.com" ? "drive" : "link";
+}
+
+export async function addAttachment(actor: Actor, taskId: string, raw: unknown): Promise<void> {
+  assertCan(actor.role, "task:write");
+  const { url, title } = parse(attachmentInput, raw);
+  const ref = col("tasks").doc(taskId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Task");
+    const list = toTask(snap).attachments;
+    if (list.length >= MAX_ATTACHMENTS) throw new ValidationError(`A task can have up to ${MAX_ATTACHMENTS} attachments`, {});
+    const attachment: Attachment = {
+      id: ref.collection("_").doc().id,
+      url,
+      title: title || new URL(url).hostname.replace(/^www\./, ""),
+      kind: attachmentKind(url),
+      addedBy: actor.uid,
+      addedAt: Date.now(),
+    };
+    tx.update(ref, { attachments: [...list, attachment], updatedBy: actor.uid, updatedAt: now() });
+  });
+}
+
+export async function removeAttachment(actor: Actor, taskId: string, attachmentId: string): Promise<void> {
+  assertCan(actor.role, "task:write");
+  const ref = col("tasks").doc(taskId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Task");
+    const list = toTask(snap).attachments;
+    tx.update(ref, { attachments: list.filter((a) => a.id !== attachmentId), updatedBy: actor.uid, updatedAt: now() });
+  });
 }

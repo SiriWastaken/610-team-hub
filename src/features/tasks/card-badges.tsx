@@ -11,7 +11,7 @@ import type { Task } from "@/lib/domain";
 export function CardBadges({ task }: { task: Task }) {
   const ws = useWorkspace();
   const done = task.status === "completed";
-  const people = [task.assigneeId].flatMap((id) => ws.lookup.user(id) ?? []);
+  const people = task.assigneeIds.flatMap((id) => ws.lookup.user(id) ?? []);
   const project = ws.lookup.project(task.projectId);
   const urgent = !done && (task.priority === "urgent" || task.priority === "high");
   const days = task.dueDate ? diffDays(ws.today, task.dueDate) : null;

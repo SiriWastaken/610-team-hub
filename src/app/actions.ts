@@ -10,7 +10,17 @@ import { createEvent, deleteEvent, updateEvent } from "@/server/services/events"
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
-import { createTask, deleteTask, setTaskStatus, updateTask } from "@/server/services/tasks";
+import {
+  addAttachment,
+  addComment,
+  createTask,
+  deleteComment,
+  deleteTask,
+  listComments,
+  removeAttachment,
+  setTaskStatus,
+  updateTask,
+} from "@/server/services/tasks";
 import { changeRole, createInvitation, revokeInvitation, setUserDisabled } from "@/server/services/users";
 import { assertCan } from "@/lib/permissions";
 import { col } from "@/server/collections";
@@ -21,6 +31,12 @@ export const updateTaskAction = async (id: string, input: unknown) => runAction(
 export const setTaskStatusAction = async (taskId: string, status: string, order?: number) =>
   runAction((a) => setTaskStatus(a, { taskId, status, order }));
 export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
+/** Saves only the fields passed, for edit-in-place on the card. */
+export const listCommentsAction = async (taskId: string) => runAction((a) => listComments(a, taskId), { refresh: false });
+export const addCommentAction = async (taskId: string, body: string) => runAction((a) => addComment(a, taskId, { body }));
+export const deleteCommentAction = async (taskId: string, commentId: string) => runAction((a) => deleteComment(a, taskId, commentId));
+export const addAttachmentAction = async (taskId: string, input: unknown) => runAction((a) => addAttachment(a, taskId, input));
+export const removeAttachmentAction = async (taskId: string, id: string) => runAction((a) => removeAttachment(a, taskId, id));
 
 export const createProjectAction = async (input: unknown) => runAction((a) => createProject(a, input).then((p) => p.id));
 export const updateProjectAction = async (id: string, input: unknown) => runAction((a) => updateProject(a, id, input));

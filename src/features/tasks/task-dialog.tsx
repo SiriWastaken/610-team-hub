@@ -1,38 +1,48 @@
 "use client";
 
-import { ChevronRight, Trash2 } from "lucide-react";
-import { createContext, useCallback, useContext, useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { createTaskAction, deleteTaskAction, updateTaskAction } from "@/app/actions";
+import { Check, ChevronRight, FileText, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import {
+  addAttachmentAction,
+  addCommentAction,
+  createTaskAction,
+  deleteCommentAction,
+  deleteTaskAction,
+  listCommentsAction,
+  removeAttachmentAction,
+  setTaskStatusAction,
+  updateTaskAction,
+} from "@/app/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { Avatar, PriorityIcon, StatusIcon, SubteamDot } from "@/components/ui/icons";
+import { Avatar, StatusIcon, SubteamDot } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
-import { formatDate, formatTimestamp } from "@/lib/dates";
+import { checkOff } from "@/lib/board";
+import { formatTimestamp } from "@/lib/dates";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  type ActionResult,
   type Task,
-  type TaskPriority,
+  type TaskComment,
   type TaskStatus,
 } from "@/lib/domain";
 
-type Draft = {
-  title: string;
-  description: string;
-  subteamId: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  startDate: string;
-  dueDate: string;
-  projectId: string;
-  assigneeId: string;
-  dependsOn: string[];
-};
-export type TaskDefaults = Partial<Pick<Draft, "subteamId" | "projectId" | "dueDate" | "status">>;
+export type TaskDefaults = { subteamId?: string; projectId?: string; dueDate?: string; status?: TaskStatus };
 
 type State = { mode: "closed" } | { mode: "new"; defaults: TaskDefaults } | { mode: "edit"; taskId: string };
 
@@ -42,7 +52,7 @@ const Ctx = createContext<{ openTask: (id: string) => void; newTask: (defaults?:
 });
 export const useTaskDialog = () => useContext(Ctx);
 
-/** One task dialog for the whole app, so every view opens and edits tasks the same way. */
+/** One card view for the whole app, so every page opens and edits tasks the same way. */
 export function TaskDialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ mode: "closed" });
   const api = useMemo(
@@ -52,108 +62,23 @@ export function TaskDialogProvider({ children }: { children: ReactNode }) {
     }),
     [],
   );
+  const close = () => setState({ mode: "closed" });
   return (
     <Ctx value={api}>
       {children}
-      {state.mode !== "closed" && (
-        <TaskDialog
-          key={state.mode === "edit" ? state.taskId : "new"}
-          taskId={state.mode === "edit" ? state.taskId : null}
-          defaults={state.mode === "new" ? state.defaults : {}}
-          onClose={() => setState({ mode: "closed" })}
-        />
-      )}
+      {state.mode === "new" && <NewTask defaults={state.defaults} onCreated={api.openTask} onClose={close} />}
+      {state.mode === "edit" && <CardDialog key={state.taskId} taskId={state.taskId} onClose={close} />}
     </Ctx>
   );
 }
 
-function toDraft(t: Task): Draft {
-  return {
-    title: t.title,
-    description: t.description,
-    subteamId: t.subteamId,
-    status: t.status,
-    priority: t.priority,
-    startDate: t.startDate ?? "",
-    dueDate: t.dueDate ?? "",
-    projectId: t.projectId ?? "",
-    assigneeId: t.assigneeId ?? "",
-    dependsOn: t.dependsOn,
-  };
-}
-
-function TaskDialog({ taskId, defaults, onClose }: { taskId: string | null; defaults: TaskDefaults; onClose: () => void }) {
-  const ws = useWorkspace();
-  const canEdit = useCan("task:write");
-  const task = ws.lookup.task(taskId);
-
-  if (taskId && !task) {
-    return (
-      <Dialog open onClose={onClose} title="Task not found" size="sm">
-        <p className="text-sm text-fg-2">This task no longer exists. It may have been deleted.</p>
-      </Dialog>
-    );
-  }
-  if (!canEdit && task) return <TaskDetails task={task} onClose={onClose} />;
-  if (!canEdit) return null;
-  return <TaskForm task={task ?? null} defaults={defaults} onClose={onClose} />;
-}
-
-function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: TaskDefaults; onClose: () => void }) {
+/** Only a title is needed. The card opens right after, for anything else. */
+function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onCreated: (id: string) => void; onClose: () => void }) {
   const ws = useWorkspace();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [draft, setDraft] = useState<Draft>(
-    task
-      ? toDraft(task)
-      : {
-          title: "",
-          description: "",
-          subteamId: defaults.subteamId ?? ws.subteams[0]?.id ?? "",
-          status: defaults.status ?? "not_started",
-          priority: "medium",
-          startDate: "",
-          dueDate: defaults.dueDate ?? "",
-          projectId: defaults.projectId ?? "",
-          assigneeId: "",
-          dependsOn: [],
-        },
-  );
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const [moreOpen, setMoreOpen] = useState(
-    Boolean(task && (task.priority !== "medium" || task.startDate || task.projectId || task.dependsOn.length > 0)) ||
-      Boolean(defaults.projectId),
-  );
-
-  const submit = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault();
-      startTransition(async () => {
-        const result = task ? await updateTaskAction(task.id, draft) : await createTaskAction(draft);
-        if (!result.ok) {
-          setErrors(result.fieldErrors ?? {});
-          if (Object.keys(result.fieldErrors ?? {}).some((k) => ["startDate", "subteamId", "projectId", "dependsOn"].includes(k))) setMoreOpen(true);
-          toast(result.error, "error");
-          return;
-        }
-        toast(task ? "Task saved" : "Task created");
-        onClose();
-      });
-    },
-    [draft, task, toast, onClose],
-  );
-
-  function remove() {
-    if (!task) return;
-    startTransition(async () => {
-      const result = await deleteTaskAction(task.id);
-      if (!result.ok) return toast(result.error, "error");
-      toast("Task deleted");
-      onClose();
-    });
-  }
+  const [title, setTitle] = useState("");
+  const [subteamId, setSubteamId] = useState(defaults.subteamId ?? ws.subteams[0]?.id ?? "");
 
   if (ws.subteams.length === 0) {
     return (
@@ -162,65 +87,110 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
       </Dialog>
     );
   }
-
-  const err = (k: string) => errors[k];
-  const formId = "task-form";
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={task ? "Edit task" : "New task"}
-      size="lg"
-      footer={
-        <>
-          {task &&
-            (confirmDelete ? (
-              <span className="mr-auto flex items-center gap-2 text-sm">
-                Delete this task?
-                <Button variant="danger" size="sm" onClick={remove} disabled={pending}>
-                  Delete
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Keep
-                </Button>
-              </span>
-            ) : (
-              <Button variant="ghost" size="sm" className="mr-auto text-danger" onClick={() => setConfirmDelete(true)}>
-                <Trash2 />
-                Delete
-              </Button>
-            ))}
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form={formId} disabled={pending}>
-            {pending ? "Saving…" : task ? "Save" : "Create task"}
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <input
-          autoFocus
-          aria-label="Title"
-          placeholder="Task title"
-          value={draft.title}
-          onChange={(e) => set("title", e.target.value)}
-          aria-invalid={Boolean(err("title"))}
-          className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-fg-3 focus-visible:outline-none"
-        />
-        {err("title") && <p className="-mt-3 text-xs text-danger">{err("title")}</p>}
-        <Textarea
-          aria-label="Description"
-          placeholder="Details (optional)"
-          value={draft.description}
-          onChange={(e) => set("description", e.target.value)}
-          rows={3}
-        />
+    <Dialog open onClose={onClose} title="New task" size="sm">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!title.trim()) return;
+          startTransition(async () => {
+            const r = await createTaskAction({ ...defaults, title: title.trim(), subteamId });
+            if (!r.ok) return toast(r.error, "error");
+            onCreated(r.data);
+          });
+        }}
+      >
+        <Input autoFocus aria-label="Task title" placeholder="What needs doing?" value={title} onChange={(e) => setTitle(e.target.value)} />
+        {!defaults.subteamId && (
+          <Field label="Board" htmlFor="new-subteam">
+            <Select id="new-subteam" value={subteamId} onChange={(e) => setSubteamId(e.target.value)}>
+              {ws.subteams.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Button variant="primary" type="submit" disabled={pending || !title.trim()} className="self-end">
+          Add task
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Field label="Status" htmlFor="t-status">
-            <Select id="t-status" value={draft.status} onChange={(e) => set("status", e.target.value as TaskStatus)}>
+function CardDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+  const ws = useWorkspace();
+  const task = ws.lookup.task(taskId);
+  // A card created a moment ago may not be in the workspace until the refresh lands.
+  const [seen, setSeen] = useState(Boolean(task));
+  if (task && !seen) setSeen(true);
+  if (!task) {
+    if (!seen) return null;
+    return (
+      <Dialog open onClose={onClose} title="Task not found" size="sm">
+        <p className="text-sm text-fg-2">This task no longer exists. It may have been deleted.</p>
+      </Dialog>
+    );
+  }
+  return <Card task={task} onClose={onClose} />;
+}
+
+type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn">>;
+
+function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }) {
+  const ws = useWorkspace();
+  const toast = useToast();
+  const canEdit = useCan("task:write");
+  const [, startTransition] = useTransition();
+  const [task, apply] = useOptimistic(serverTask, (t, p: Patch) => ({ ...t, ...p }));
+  const subteam = ws.lookup.subteam(task.subteamId);
+
+  // Every edit saves on its own, and only the fields it touches, like Trello.
+  const save = (patch: Patch, run: () => Promise<ActionResult<unknown>> = () => updateTaskAction(task.id, patch)) =>
+    startTransition(async () => {
+      apply(patch);
+      const r = await run();
+      if (!r.ok) toast(r.fieldErrors ? Object.values(r.fieldErrors)[0] ?? r.error : r.error, "error");
+    });
+  const toggleDone = () => {
+    const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
+    save({ status }, () => setTaskStatusAction(task.id, status, order));
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={subteam?.name ?? "Task"} size="xl">
+      <div className="flex flex-col gap-6 sm:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={task.status === "completed"}
+              aria-label={task.status === "completed" ? "Mark not done" : "Mark done"}
+              disabled={!canEdit}
+              onClick={toggleDone}
+              className={cn(
+                "mt-1 grid size-5 shrink-0 place-items-center rounded-full border transition-colors",
+                task.status === "completed" ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
+              )}
+            >
+              {task.status === "completed" && <Check className="size-3.5" strokeWidth={3} />}
+            </button>
+            <TitleEditor title={task.title} readOnly={!canEdit} onSave={(title) => save({ title })} />
+          </div>
+
+          <Members task={task} canEdit={canEdit} onChange={(assigneeIds) => save({ assigneeIds })} />
+          <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
+          <Attachments task={task} canEdit={canEdit} />
+          <Comments task={task} />
+        </div>
+
+        <aside className="flex w-full shrink-0 flex-col gap-3 sm:w-48">
+          <Field label="Status" htmlFor="card-status">
+            <Select id="card-status" disabled={!canEdit} value={task.status} onChange={(e) => save({ status: e.target.value as TaskStatus })}>
               {TASK_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {STATUS_LABELS[s]}
@@ -228,195 +198,512 @@ function TaskForm({ task, defaults, onClose }: { task: Task | null; defaults: Ta
               ))}
             </Select>
           </Field>
-          <Field label="Due date" htmlFor="t-due" error={err("dueDate")}>
-            <Input id="t-due" type="date" value={draft.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+          <Field label="Due date" htmlFor="card-due">
+            <Input id="card-due" type="date" disabled={!canEdit} value={task.dueDate ?? ""} onChange={(e) => save({ dueDate: e.target.value || null })} />
           </Field>
-          <Field label="Assignee" htmlFor="t-assignee" error={err("assigneeId")} className="col-span-2 sm:col-span-1">
-            <Select id="t-assignee" value={draft.assigneeId} onChange={(e) => set("assigneeId", e.target.value)}>
-              <option value="">Unassigned</option>
-              {ws.users
-                .filter((u) => !u.disabled || u.uid === draft.assigneeId)
-                .map((u) => (
-                  <option key={u.uid} value={u.uid}>
-                    {u.displayName}
+          <Field label="Priority" htmlFor="card-priority">
+            <Select id="card-priority" disabled={!canEdit} value={task.priority} onChange={(e) => save({ priority: e.target.value as Task["priority"] })}>
+              {TASK_PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABELS[p]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Start date" htmlFor="card-start">
+            <Input id="card-start" type="date" disabled={!canEdit} value={task.startDate ?? ""} onChange={(e) => save({ startDate: e.target.value || null })} />
+          </Field>
+          <Field label="Project" htmlFor="card-project">
+            <Select id="card-project" disabled={!canEdit} value={task.projectId ?? ""} onChange={(e) => save({ projectId: e.target.value || null })}>
+              <option value="">No project</option>
+              {ws.projects
+                .filter((p) => !p.archived || p.id === task.projectId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
                   </option>
                 ))}
             </Select>
           </Field>
-        </div>
-
-        {/* Everything most tasks never need stays folded away. */}
-        <details open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="group">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-2 hover:text-fg">
-            <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
-            More options
-          </summary>
-          <div className="mt-3 flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Field label="Priority" htmlFor="t-priority">
-                <Select id="t-priority" value={draft.priority} onChange={(e) => set("priority", e.target.value as TaskPriority)}>
-                  {TASK_PRIORITIES.map((p) => (
-                    <option key={p} value={p}>
-                      {PRIORITY_LABELS[p]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Start date" htmlFor="t-start" error={err("startDate")}>
-                <Input id="t-start" type="date" value={draft.startDate} onChange={(e) => set("startDate", e.target.value)} />
-              </Field>
-              <Field label="Subteam" htmlFor="t-subteam" error={err("subteamId")} className="col-span-2 sm:col-span-1">
-                <Select id="t-subteam" value={draft.subteamId} onChange={(e) => set("subteamId", e.target.value)}>
-                  {ws.subteams.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Project" htmlFor="t-project" error={err("projectId")} className="col-span-2 sm:col-span-3">
-                <Select id="t-project" value={draft.projectId} onChange={(e) => set("projectId", e.target.value)}>
-                  <option value="">No project</option>
-                  {ws.projects
-                    .filter((p) => !p.archived || p.id === draft.projectId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
-            </div>
-            <DependencyPicker
-              selfId={task?.id ?? null}
-              value={draft.dependsOn}
-              onChange={(v) => set("dependsOn", v)}
-              error={err("dependsOn")}
-            />
-          </div>
-        </details>
-
-        {task && (
+          <Field label="Board" htmlFor="card-subteam">
+            <Select id="card-subteam" disabled={!canEdit} value={task.subteamId} onChange={(e) => save({ subteamId: e.target.value })}>
+              {ws.subteams.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Dependencies task={task} canEdit={canEdit} onChange={(dependsOn) => save({ dependsOn })} />
+          {canEdit && <DeleteTask task={task} onDeleted={onClose} />}
           <p className="text-xs text-fg-3">
-            Created {formatTimestamp(task.createdAt)} by {ws.lookup.user(task.createdBy)?.displayName ?? "a former member"}. Last
-            changed {formatTimestamp(task.updatedAt)}.
+            Added {formatTimestamp(task.createdAt)} by {ws.lookup.user(task.createdBy)?.displayName ?? "a former member"}.
           </p>
-        )}
-      </form>
+        </aside>
+      </div>
     </Dialog>
   );
 }
 
-function DependencyPicker({
-  selfId,
-  value,
-  onChange,
-  error,
-}: {
-  selfId: string | null;
-  value: string[];
-  onChange: (v: string[]) => void;
-  error?: string;
-}) {
-  const ws = useWorkspace();
-  const [query, setQuery] = useState("");
-  const candidates = ws.tasks
-    .filter((t) => t.id !== selfId && !value.includes(t.id))
-    .filter((t) => !query || t.title.toLowerCase().includes(query.toLowerCase()))
-    .slice(0, 6);
+function TitleEditor({ title, readOnly, onSave }: { title: string; readOnly: boolean; onSave: (t: string) => void }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor="t-deps" className="text-xs font-medium text-fg-2">
-        Depends on
-      </label>
-      {value.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
-          {value.map((id) => {
-            const t = ws.lookup.task(id);
-            return (
-              <li key={id} className="flex h-8 items-center gap-2 px-2.5 text-sm">
-                {t && <StatusIcon status={t.status} />}
-                <span className="truncate">{t?.title ?? "Deleted task"}</span>
-                <button
-                  type="button"
-                  onClick={() => onChange(value.filter((x) => x !== id))}
-                  className="ml-auto text-xs text-fg-3 hover:text-danger"
-                >
-                  Remove
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <Input id="t-deps" placeholder="Search tasks to add a dependency" value={query} onChange={(e) => setQuery(e.target.value)} />
-      {query && (
-        <ul className="flex flex-col">
-          {candidates.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange([...value, t.id]);
-                  setQuery("");
-                }}
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm hover:bg-hover"
-              >
-                <SubteamDot color={ws.lookup.subteam(t.subteamId)?.color ?? "slate"} />
-                <span className="truncate">{t.title}</span>
-                <span className="ml-auto text-xs text-fg-3">{ws.lookup.subteam(t.subteamId)?.name}</span>
-              </button>
-            </li>
-          ))}
-          {candidates.length === 0 && <li className="px-2.5 py-1.5 text-sm text-fg-3">No matching tasks</li>}
-        </ul>
-      )}
-      {error && <p className="text-xs text-danger">{error}</p>}
+    <textarea
+      key={title}
+      aria-label="Title"
+      defaultValue={title}
+      readOnly={readOnly}
+      rows={1}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={(e) => {
+        const next = e.currentTarget.value.trim();
+        if (!next) e.currentTarget.value = title;
+        else if (next !== title) onSave(next);
+      }}
+      className="field-sizing-content w-full resize-none rounded-md bg-transparent px-1 -mx-1 text-lg font-semibold outline-none focus:bg-hover focus:ring-2 focus:ring-accent/20"
+    />
+  );
+}
+
+function SectionTitle({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-fg-3">
+      {icon}
+      <h3>{children}</h3>
+      {action && <div className="ml-auto">{action}</div>}
     </div>
   );
 }
 
-/** Read-only view for members. */
-function TaskDetails({ task, onClose }: { task: Task; onClose: () => void }) {
+function Members({ task, canEdit, onChange }: { task: Task; canEdit: boolean; onChange: (ids: string[]) => void }) {
   const ws = useWorkspace();
-  const subteam = ws.lookup.subteam(task.subteamId);
-  const assignee = ws.lookup.user(task.assigneeId);
-  const rows: [string, ReactNode][] = [
-    ["Status", <span key="s" className="flex items-center gap-2"><StatusIcon status={task.status} />{STATUS_LABELS[task.status]}</span>],
-    ["Priority", <span key="p" className="flex items-center gap-2"><PriorityIcon priority={task.priority} />{PRIORITY_LABELS[task.priority]}</span>],
-    ["Subteam", <span key="t" className="flex items-center gap-2">{subteam && <SubteamDot color={subteam.color} />}{subteam?.name ?? "Unknown"}</span>],
-    ["Assignee", assignee ? <span key="a" className="flex items-center gap-2"><Avatar name={assignee.displayName} photoURL={assignee.photoURL} />{assignee.displayName}</span> : "Unassigned"],
-    ["Project", ws.lookup.project(task.projectId)?.name ?? "None"],
-    ["Start", task.startDate ? formatDate(task.startDate, "weekday") : "Not set"],
-    ["Due", task.dueDate ? formatDate(task.dueDate, "weekday") : "Not set"],
-  ];
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const people = ws.users
+    .filter((u) => !u.disabled || task.assigneeIds.includes(u.uid))
+    .filter((u) => !query || u.displayName.toLowerCase().includes(query.toLowerCase()));
+  const toggle = (uid: string) =>
+    onChange(task.assigneeIds.includes(uid) ? task.assigneeIds.filter((x) => x !== uid) : [...task.assigneeIds, uid]);
+
   return (
-    <Dialog open onClose={onClose} title="Task" size="lg">
-      <h3 className="text-lg font-semibold">{task.title}</h3>
-      {task.description ? (
-        <p className="mt-2 text-sm whitespace-pre-wrap text-fg-2">{task.description}</p>
-      ) : (
-        <p className="mt-2 text-sm text-fg-3">No description.</p>
-      )}
-      <dl className="mt-5 grid grid-cols-[96px_1fr] gap-y-2.5 text-sm">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-fg-3">{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-        {task.dependsOn.length > 0 && (
-          <div className="contents">
-            <dt className="text-fg-3">Depends on</dt>
-            <dd className="flex flex-col gap-1">
-              {task.dependsOn.map((id) => (
-                <span key={id}>{ws.lookup.task(id)?.title ?? "Deleted task"}</span>
-              ))}
-            </dd>
-          </div>
+    <section>
+      <h3 className="mb-1.5 text-xs font-medium text-fg-2">Members</h3>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {task.assigneeIds.map((id) => {
+          const u = ws.lookup.user(id);
+          return (
+            <span key={id} className="flex h-7 items-center gap-1.5 rounded-full bg-hover pr-2.5 pl-1 text-sm">
+              <Avatar name={u?.displayName ?? "?"} photoURL={u?.photoURL} />
+              {u?.displayName ?? "Former member"}
+            </span>
+          );
+        })}
+        {task.assigneeIds.length === 0 && !canEdit && <span className="text-sm text-fg-3">No one yet</span>}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-2.5 text-sm text-fg-2 hover:bg-hover hover:text-fg"
+          >
+            <UserPlus className="size-3.5" />
+            {task.assigneeIds.length ? "Edit" : "Add members"}
+          </button>
         )}
-      </dl>
-      <p className="mt-5 text-xs text-fg-3">Last changed {formatTimestamp(task.updatedAt)}. Only executives and mentors can edit tasks.</p>
-    </Dialog>
+      </div>
+      {open && (
+        <div className="mt-2 rounded-lg border border-line p-2 shadow-pop">
+          <Input
+            autoFocus
+            aria-label="Search members"
+            placeholder="Search people"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setOpen(false);
+              }
+            }}
+          />
+          <ul className="scroll-quiet mt-1 max-h-56 overflow-y-auto">
+            {people.map((u) => {
+              const on = task.assigneeIds.includes(u.uid);
+              return (
+                <li key={u.uid}>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={on}
+                    onClick={() => toggle(u.uid)}
+                    className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-hover"
+                  >
+                    <Avatar name={u.displayName} photoURL={u.photoURL} />
+                    <span className="truncate">{u.displayName}</span>
+                    {on && <Check className="ml-auto size-4 text-accent" />}
+                  </button>
+                </li>
+              );
+            })}
+            {people.length === 0 && <li className="px-2 py-1.5 text-sm text-fg-3">No one matches</li>}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Description({ value, canEdit, onSave }: { value: string; canEdit: boolean; onSave: (v: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const commit = () => {
+    if (draft !== value) onSave(draft);
+    setEditing(false);
+  };
+  return (
+    <section>
+      <SectionTitle icon={<FileText />}>Description</SectionTitle>
+      {editing ? (
+        <div className="flex flex-col gap-2">
+          <Textarea
+            autoFocus
+            aria-label="Description"
+            value={draft}
+            rows={5}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commit();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setEditing(false);
+              }
+            }}
+          />
+          <div className="flex gap-2">
+            <Button variant="primary" size="sm" onClick={commit}>
+              Save
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : canEdit ? (
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(value);
+            setEditing(true);
+          }}
+          className={cn(
+            "w-full rounded-md px-3 py-2 text-left text-sm whitespace-pre-wrap",
+            value ? "hover:bg-hover" : "min-h-14 bg-hover text-fg-3 hover:bg-hover",
+          )}
+        >
+          {value || "Add more detail"}
+        </button>
+      ) : (
+        <p className={cn("text-sm whitespace-pre-wrap", !value && "text-fg-3")}>{value || "No description."}</p>
+      )}
+    </section>
+  );
+}
+
+function Attachments({ task, canEdit }: { task: Task; canEdit: boolean }) {
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+  if (!canEdit && task.attachments.length === 0) return null;
+
+  const add = () =>
+    startTransition(async () => {
+      const r = await addAttachmentAction(task.id, { url: url.trim(), title: title.trim() });
+      if (!r.ok) return setError(r.fieldErrors?.url ?? r.error);
+      setUrl("");
+      setTitle("");
+      setError("");
+      setAdding(false);
+    });
+
+  return (
+    <section>
+      <SectionTitle
+        icon={<Paperclip />}
+        action={
+          canEdit &&
+          !adding && (
+            <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+              <Plus />
+              Add
+            </Button>
+          )
+        }
+      >
+        Attachments
+      </SectionTitle>
+      {task.attachments.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {task.attachments.map((a) => (
+            <li key={a.id} className="group flex h-9 items-center gap-2.5 rounded-md px-2 hover:bg-hover">
+              {a.kind === "drive" ? <FileText className="size-4 shrink-0 text-accent" /> : <Link2 className="size-4 shrink-0 text-fg-3" />}
+              <a href={a.url} target="_blank" rel="noreferrer noopener" className="min-w-0 truncate text-sm hover:underline">
+                {a.title || a.url}
+              </a>
+              {a.kind === "drive" && <span className="shrink-0 text-xs text-fg-3">Google Drive</span>}
+              {canEdit && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.title || "attachment"}`}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const r = await removeAttachmentAction(task.id, a.id);
+                      if (!r.ok) toast(r.error, "error");
+                    })
+                  }
+                  className="ml-auto grid size-6 shrink-0 place-items-center rounded text-fg-3 opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <form
+          className="mt-2 flex flex-col gap-2 rounded-lg border border-line p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label="Link"
+            placeholder="Paste a link, such as a Google Drive file"
+            value={url}
+            aria-invalid={Boolean(error)}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Input aria-label="Link name" placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {error && <p className="text-xs text-danger">{error}</p>}
+          <div className="flex gap-2">
+            <Button variant="primary" size="sm" type="submit" disabled={pending || !url.trim()}>
+              Attach
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {!adding && task.attachments.length === 0 && <p className="text-sm text-fg-3">Link files from Google Drive or anywhere else.</p>}
+    </section>
+  );
+}
+
+function Comments({ task }: { task: Task }) {
+  const ws = useWorkspace();
+  const toast = useToast();
+  const canModerate = useCan("comment:moderate");
+  const [comments, setComments] = useState<TaskComment[] | null>(null);
+  const [body, setBody] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  // commentCount rides on the task document, so a new comment from anyone refetches here.
+  useEffect(() => {
+    let live = true;
+    listCommentsAction(task.id).then((r) => {
+      if (live && r.ok) setComments(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [task.id, task.commentCount]);
+
+  const post = () => {
+    const text = body.trim();
+    if (!text) return;
+    setBody("");
+    startTransition(async () => {
+      const r = await addCommentAction(task.id, text);
+      if (!r.ok) {
+        setBody(text);
+        toast(r.error, "error");
+      }
+    });
+  };
+
+  return (
+    <section>
+      <SectionTitle icon={<MessageSquare />}>Comments</SectionTitle>
+      <div className="flex gap-2.5">
+        <Avatar name={ws.me.displayName} photoURL={ws.me.photoURL} size={28} />
+        <div className="flex flex-1 flex-col gap-2">
+          <Textarea
+            aria-label="Write a comment"
+            placeholder="Write a comment"
+            rows={2}
+            value={body}
+            className="min-h-0"
+            onChange={(e) => setBody(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                post();
+              }
+            }}
+          />
+          {body.trim() && (
+            <Button variant="primary" size="sm" className="self-start" disabled={pending} onClick={post}>
+              Comment
+            </Button>
+          )}
+        </div>
+      </div>
+      <ul className="mt-4 flex flex-col gap-4">
+        {comments === null && <li className="text-sm text-fg-3">Loading comments</li>}
+        {comments
+          ?.toReversed()
+          .map((c) => {
+            const author = ws.lookup.user(c.authorId);
+            const mine = c.authorId === ws.me.uid;
+            return (
+              <li key={c.id} className="flex gap-2.5">
+                <Avatar name={author?.displayName ?? "?"} photoURL={author?.photoURL} size={28} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-fg-3">
+                    <span className="font-medium text-fg">{author?.displayName ?? "Former member"}</span> {formatTimestamp(c.createdAt)}
+                  </p>
+                  <p className="mt-1 rounded-md bg-hover px-3 py-2 text-sm whitespace-pre-wrap">{c.body}</p>
+                  {(mine || canModerate) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        startTransition(async () => {
+                          const r = await deleteCommentAction(task.id, c.id);
+                          if (!r.ok) toast(r.error, "error");
+                        })
+                      }
+                      className="mt-1 text-xs text-fg-3 hover:text-danger hover:underline"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+      </ul>
+    </section>
+  );
+}
+
+function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolean; onChange: (ids: string[]) => void }) {
+  const ws = useWorkspace();
+  const [query, setQuery] = useState("");
+  if (!canEdit && task.dependsOn.length === 0) return null;
+  const candidates = ws.tasks
+    .filter((t) => t.id !== task.id && !task.dependsOn.includes(t.id))
+    .filter((t) => t.title.toLowerCase().includes(query.toLowerCase()))
+    .slice(0, 6);
+  return (
+    <details className="group" open={task.dependsOn.length > 0}>
+      <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-fg-2 hover:text-fg">
+        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+        Waiting on {task.dependsOn.length > 0 && `(${task.dependsOn.length})`}
+      </summary>
+      <ul className="mt-1.5 flex flex-col">
+        {task.dependsOn.map((id) => {
+          const t = ws.lookup.task(id);
+          return (
+            <li key={id} className="flex h-7 items-center gap-1.5 text-sm">
+              {t && <StatusIcon status={t.status} />}
+              <span className="truncate">{t?.title ?? "Deleted task"}</span>
+              {canEdit && (
+                <button
+                  type="button"
+                  aria-label={`Stop waiting on ${t?.title ?? "task"}`}
+                  onClick={() => onChange(task.dependsOn.filter((x) => x !== id))}
+                  className="ml-auto text-fg-3 hover:text-danger"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit && (
+        <>
+          <Input aria-label="Find a task to wait on" placeholder="Find a task" value={query} onChange={(e) => setQuery(e.target.value)} className="mt-1" />
+          {query && (
+            <ul className="mt-1 flex flex-col">
+              {candidates.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange([...task.dependsOn, t.id]);
+                      setQuery("");
+                    }}
+                    className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-sm hover:bg-hover"
+                  >
+                    <SubteamDot color={ws.lookup.subteam(t.subteamId)?.color ?? "slate"} />
+                    <span className="truncate">{t.title}</span>
+                  </button>
+                </li>
+              ))}
+              {candidates.length === 0 && <li className="px-1.5 py-1 text-sm text-fg-3">No matching tasks</li>}
+            </ul>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
+function DeleteTask({ task, onDeleted }: { task: Task; onDeleted: () => void }) {
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [pending, startTransition] = useTransition();
+  if (!confirm)
+    return (
+      <Button variant="ghost" size="sm" className="justify-start text-danger" onClick={() => setConfirm(true)}>
+        <Trash2 />
+        Delete task
+      </Button>
+    );
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-line p-2 text-sm">
+      Delete this task and its comments?
+      <div className="flex gap-2">
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              const r = await deleteTaskAction(task.id);
+              if (!r.ok) return toast(r.error, "error");
+              toast("Task deleted");
+              onDeleted();
+            })
+          }
+        >
+          Delete
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
+          Keep
+        </Button>
+      </div>
+    </div>
   );
 }

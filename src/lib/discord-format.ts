@@ -17,7 +17,8 @@ function line(t: Task, o: SummaryOptions): string {
   if (t.dueDate) meta.push(`due ${formatDate(t.dueDate)}`);
   if (t.status !== "not_started") meta.push(STATUS_LABELS[t.status].toLowerCase());
   if (t.priority === "high" || t.priority === "urgent") meta.push(PRIORITY_LABELS[t.priority].toLowerCase());
-  if (t.assigneeId && o.assigneeNames[t.assigneeId]) meta.push(o.assigneeNames[t.assigneeId]);
+  const names = t.assigneeIds.flatMap((id) => o.assigneeNames[id] ?? []);
+  if (names.length) meta.push(names.join(", "));
   if (t.projectId && o.projectNames[t.projectId]) meta.push(o.projectNames[t.projectId]);
   if (meta.length) parts.push(`(${meta.join(", ")})`);
   return parts.join(" ");

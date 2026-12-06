@@ -62,7 +62,7 @@ describe("validation", () => {
 describe("task filters", () => {
   const list = [
     task({ title: "B", priority: "low", dueDate: "2027-01-12" }),
-    task({ title: "A", priority: "urgent", dueDate: "2027-01-20", assigneeId: "me" }),
+    task({ title: "A", priority: "urgent", dueDate: "2027-01-20", assigneeIds: ["me"] }),
     task({ title: "C", status: "completed" }),
   ];
   it("hides completed work by default and filters by assignee", () => {
@@ -123,7 +123,7 @@ describe("overview", () => {
     const o = buildOverview(
       [
         task({ dueDate: "2027-01-09" }),
-        task({ dueDate: "2027-01-15", assigneeId: "me" }),
+        task({ dueDate: "2027-01-15", assigneeIds: ["me"] }),
         task({ dueDate: "2027-01-01", status: "completed" }),
         task({ status: "blocked" }),
       ],
@@ -145,7 +145,7 @@ describe("discord summary", () => {
       subteamName: "Programming",
       today: TODAY,
       tasks: [
-        task({ title: "Late", dueDate: "2027-01-08", priority: "urgent", assigneeId: "u1" }),
+        task({ title: "Late", dueDate: "2027-01-08", priority: "urgent", assigneeIds: ["u1"] }),
         task({ title: "Soon", dueDate: "2027-01-12" }),
         task({ title: "Whenever" }),
         task({ title: "Done", status: "completed" }),

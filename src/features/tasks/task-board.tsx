@@ -9,6 +9,7 @@ import { cn } from "@/components/ui/cn";
 import { StatusIcon } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
+import { checkOff, orderBetween } from "@/lib/board";
 import { STATUS_LABELS, TASK_STATUSES, type Task, type TaskStatus } from "@/lib/domain";
 import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
 import { CardBadges } from "./card-badges";
@@ -28,13 +29,6 @@ export const isTyping = (e: KeyboardEvent) =>
   e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
 
 /** An order value that sorts between two neighbours (either may be missing). */
-export function orderBetween(before: number | undefined, after: number | undefined): number {
-  if (before !== undefined && after !== undefined) return (before + after) / 2;
-  if (before !== undefined) return before + 1024;
-  if (after !== undefined) return after - 1024;
-  return Date.now();
-}
-
 /** Runs a state update inside a view transition when the browser supports it and motion is allowed. */
 function animate(update: () => void) {
   if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
@@ -84,13 +78,8 @@ export function TaskBoard({ subteamId, initialView = "board" }: { subteamId: str
   };
 
   const toggleDone = (task: Task) => {
-    const reopen = task.status === "completed";
-    const target = tasks.filter((t) => t.status === (reopen ? "not_started" : "completed")).map((t) => t.order);
-    // Checked-off cards land on top of Completed; reopened ones at the bottom of Not started.
-    const order = reopen
-      ? orderBetween(target.length ? Math.max(...target) : undefined, undefined)
-      : orderBetween(undefined, target.length ? Math.min(...target) : undefined);
-    move(task, reopen ? "not_started" : "completed", order, true);
+    const { status, order } = checkOff(task, tasks);
+    move(task, status, order, true);
   };
 
   useEffect(() => {

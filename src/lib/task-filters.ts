@@ -19,7 +19,7 @@ export function filterTasks(tasks: Task[], f: TaskFilter): Task[] {
     (t) =>
       (f.status === "all" || (f.status === "open" ? t.status !== "completed" : t.status === f.status)) &&
       (f.priority === "all" || t.priority === f.priority) &&
-      (f.assigneeId === "all" || (f.assigneeId === "unassigned" ? !t.assigneeId : t.assigneeId === f.assigneeId)) &&
+      (f.assigneeId === "all" || (f.assigneeId === "unassigned" ? t.assigneeIds.length === 0 : t.assigneeIds.includes(f.assigneeId))) &&
       (f.projectId === "all" || (f.projectId === "none" ? !t.projectId : t.projectId === f.projectId)) &&
       (!q || t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q)),
   );
