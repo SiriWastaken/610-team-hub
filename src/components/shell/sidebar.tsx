@@ -82,7 +82,7 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
         )}
       >
         <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
-          <Logo className="size-5" />
+          <Logo />
           <span className="text-sm font-semibold tracking-tight">Team 610</span>
           <span className="text-sm text-fg-3">Hub</span>
           <span className="tabular ml-auto text-2xs text-fg-3" title="Team Hub version">{APP_VERSION}</span>

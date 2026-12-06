@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="197 342 822 458" role="img" aria-label="610">
+  <!-- The white "610" from the designer's docs/assets/610-logo-vector.svg, without the maple leaf, the green shading or the tile, on a transparent background, cropped to the digits. BrandMark paints it with the theme ink through a CSS mask. The counters of the 6 and the 0 are cut out as holes. -->
+  <g transform="translate(60 275)" fill="#fff" fill-rule="evenodd">
+    <path d="M 234 67.5 L 443 67.5 L 443 185.5 L 255 185.5 L 255 250.5 L 443 250.5 L 443 448.5 L 373 524.5 L 137 524.5 L 137 218.5 L 234 67.5 Z M 255 326.5 L 255 421.5 L 335 421.5 L 335 326.5 L 255 326.5 Z"/>
+    <path d="M 481 67.5 L 481 524.5 L 615 524.5 L 615 67.5 L 481 67.5 Z"/>
+    <path d="M 959 68.5 L 959 427.5 L 857 523.5 L 653 523.5 L 653 169.5 L 754 68.5 L 959 68.5 Z M 782 181.5 L 782 410.5 L 829 410.5 L 829 181.5 L 782 181.5 Z"/>
+  </g>
+</svg>

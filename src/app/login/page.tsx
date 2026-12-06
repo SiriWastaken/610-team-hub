@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="grid min-h-full place-items-center px-6 py-16">
       <div className="w-full max-w-[340px]">
-        <Logo className="size-8" />
+        <Logo className="h-7" />
         <h1 className="mt-6 text-xl font-semibold tracking-tight">Sign in to Team Hub</h1>
         <p className="mt-1.5 text-sm text-fg-2">Team 610 Crescent Coyotes. Use your crescentschool.org Google account.</p>
         <LoginForm next={safeNext} devLogin={isEmulatorMode()} />

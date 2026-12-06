@@ -97,12 +97,9 @@ export function Avatar({ name, photoURL, size = 20 }: { name: string; photoURL?:
   );
 }
 
-/** Team 610 mark: a crescent in the team green. */
+const LOGO_MASK = "url(/team-610-logo.svg) center / contain no-repeat";
+
+/** The Team 610 logo (copied from the scouting app), painted in the text color so it shows in light and dark. */
 export function Logo({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
-      <rect width="24" height="24" rx="6" fill="var(--accent)" />
-      <path d="M14.6 5.5a6.8 6.8 0 1 0 4.4 11.6 5.6 5.6 0 1 1-4.4-11.6Z" fill="var(--accent-fg)" />
-    </svg>
-  );
+  return <span aria-hidden className={cn("block h-4 aspect-[822/458] shrink-0 bg-fg", className)} style={{ mask: LOGO_MASK, WebkitMask: LOGO_MASK }} />;
 }

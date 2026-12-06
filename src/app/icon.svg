@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="58 21 1100 1100">
+  <!-- Team 610 digits from public/team-610-logo.svg on the team green. -->
+  <rect x="58" y="21" width="1100" height="1100" rx="220" fill="#1d7a46"/>
+  <g transform="translate(60 275)" fill="#fff" fill-rule="evenodd">
+    <path d="M 234 67.5 L 443 67.5 L 443 185.5 L 255 185.5 L 255 250.5 L 443 250.5 L 443 448.5 L 373 524.5 L 137 524.5 L 137 218.5 L 234 67.5 Z M 255 326.5 L 255 421.5 L 335 421.5 L 335 326.5 L 255 326.5 Z"/>
+    <path d="M 481 67.5 L 481 524.5 L 615 524.5 L 615 67.5 L 481 67.5 Z"/>
+    <path d="M 959 68.5 L 959 427.5 L 857 523.5 L 653 523.5 L 653 169.5 L 754 68.5 L 959 68.5 Z M 782 181.5 L 782 410.5 L 829 410.5 L 829 181.5 L 782 181.5 Z"/>
+  </g>
+</svg>
