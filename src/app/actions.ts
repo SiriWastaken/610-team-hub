@@ -22,7 +22,7 @@ import {
   setTaskStatus,
   updateTask,
 } from "@/server/services/tasks";
-import { changeRole, createInvitation, renameUser, revokeInvitation, setUserDisabled } from "@/server/services/users";
+import { changeRole, createInvitation, deleteUser, renameUser, revokeInvitation, setUserDisabled } from "@/server/services/users";
 import { assertCan } from "@/lib/permissions";
 import { col } from "@/server/collections";
 import { NotFoundError } from "@/server/services/common";
@@ -59,6 +59,7 @@ export const createSubteamAction = async (input: unknown) => runAction((a) => cr
 export const updateSubteamAction = async (id: string, input: unknown) => runAction((a) => updateSubteam(a, id, input));
 export const deleteSubteamAction = async (id: string, confirmName: string) => runAction((a) => deleteSubteam(a, id, confirmName));
 
+export const deleteUserAction = async (uid: string, confirmName: string) => runAction((a) => deleteUser(a, uid, confirmName));
 export const renameUserAction = async (uid: string, displayName: string) => runAction((a) => renameUser(a, { uid, displayName }));
 export const changeRoleAction = async (uid: string, role: string) => runAction((a) => changeRole(a, { uid, role }));
 export const setUserDisabledAction = async (uid: string, disabled: boolean) => runAction((a) => setUserDisabled(a, uid, disabled));

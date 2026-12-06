@@ -6,6 +6,7 @@ import {
   changeRoleAction,
   createSubteamAction,
   deleteSubteamAction,
+  deleteUserAction,
   inviteAction,
   renameUserAction,
   revokeInviteAction,
@@ -52,6 +53,7 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
   const { pending, run } = useRun();
   const canManage = useCan("user:manage");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<UserProfile | null>(null);
   return (
     <section id="members">
       <SectionHeading>Members</SectionHeading>
@@ -143,9 +145,15 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
                 </Button>
               </>
             )}
+            {u.uid !== me.uid && u.role === "member" && (canManage || me.admin) && (
+              <Button size="sm" variant="ghost" className="text-danger" aria-label={`Delete ${u.displayName}`} onClick={() => setDeleting(u)}>
+                <Trash2 />
+              </Button>
+            )}
           </li>
         ))}
       </ul>
+      {deleting && <DeleteUserDialog user={deleting} onClose={() => setDeleting(null)} />}
     </section>
   );
 }
@@ -316,6 +324,54 @@ function SubteamDialog({ subteam, onClose }: { subteam: Subteam | null; onClose:
           <Input id="s-discord" inputMode="numeric" value={d.discordChannelId} onChange={(e) => setD({ ...d, discordChannelId: e.target.value })} />
         </Field>
       </form>
+    </Dialog>
+  );
+}
+
+function DeleteUserDialog({ user, onClose }: { user: UserProfile; onClose: () => void }) {
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  const [typed, setTyped] = useState("");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Delete ${user.displayName}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            disabled={pending || typed !== user.displayName}
+            onClick={() =>
+              start(async () => {
+                const r = await deleteUserAction(user.uid, typed);
+                if (!r.ok) return toast(r.error, "error");
+                toast(`Deleted ${user.displayName}`);
+                onClose();
+              })
+            }
+          >
+            Delete account
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-fg-2">
+        This permanently deletes {user.displayName}&apos;s account ({user.email}) and takes them off every task. Tasks, comments and journal
+        entries they wrote are kept. This cannot be undone.
+      </p>
+      {user.email.endsWith("@crescentschool.org") && (
+        <p className="mt-2 text-sm text-fg-2">
+          School accounts can sign in again and rejoin as a new member. To keep someone out, use Remove access instead.
+        </p>
+      )}
+      <Field label={`Type "${user.displayName}" to confirm`} htmlFor="confirm-user" className="mt-4">
+        <Input id="confirm-user" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+      </Field>
     </Dialog>
   );
 }

@@ -1,11 +1,12 @@
 import "server-only";
 import type { Actor, Invitation, UserProfile } from "@/lib/domain";
 import { assertCan, can, ForbiddenError } from "@/lib/permissions";
-import { invitationInput, parse, renameInput, roleChangeInput } from "@/lib/validation";
+import { invitationInput, parse, renameInput, roleChangeInput, ValidationError } from "@/lib/validation";
+import { FieldValue } from "firebase-admin/firestore";
 import { isAdminEmail } from "../admins";
 import { col, toInvitation, toUser } from "../collections";
 import { adminAuth, db } from "../firebase-admin";
-import { audit, ConflictError, NotFoundError, now } from "./common";
+import { audit, chunk, ConflictError, NotFoundError, now } from "./common";
 
 export interface SignInIdentity {
   uid: string;
@@ -100,6 +101,44 @@ export async function renameUser(actor: Actor, raw: unknown): Promise<void> {
     tx.update(ref, { displayName });
     audit(tx, actor, "user.rename", "user", uid, `Renamed ${snap.get("displayName")} to ${displayName}`);
   });
+}
+
+/**
+ * Permanent: deletes a member's profile, sign-in account and invitation, and takes them off every card.
+ * What they wrote (tasks, comments, journal) stays and shows as "Former member". Members only, mentors and
+ * admins only, and the caller must retype the name. A school account can sign in again afterwards and
+ * rejoin as a new member; use Remove access to keep someone out.
+ */
+export async function deleteUser(actor: Actor, uid: string, confirmName: string): Promise<void> {
+  if (!can(actor.role, "user:manage") && !actor.admin) throw new ForbiddenError();
+  if (uid === actor.uid) throw new ConflictError("You cannot delete your own account.");
+  const ref = col("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new NotFoundError("User");
+  if (snap.get("role") !== "member") throw new ForbiddenError("Only members can be deleted. Change their role to member first.");
+  const name: string = snap.get("displayName");
+  if (confirmName.trim() !== name) throw new ValidationError("Type the name exactly to confirm", { confirmName: "Name does not match" });
+
+  const [assigned, legacy] = await Promise.all([
+    col("tasks").where("assigneeIds", "array-contains", uid).select().get(),
+    col("tasks").where("assigneeId", "==", uid).select().get(),
+  ]);
+  for (const group of chunk([...assigned.docs, ...legacy.docs])) {
+    const batch = db().batch();
+    for (const d of group) batch.update(d.ref, { assigneeIds: FieldValue.arrayRemove(uid), assigneeId: FieldValue.delete() });
+    await batch.commit();
+  }
+  const batch = db().batch();
+  batch.delete(ref);
+  const email = snap.get("email");
+  if (typeof email === "string" && email) batch.delete(col("invitations").doc(email.toLowerCase()));
+  audit(batch, actor, "user.delete", "user", uid, `Deleted ${name} (${email})`);
+  await batch.commit();
+  await adminAuth()
+    .deleteUser(uid)
+    .catch((e: { code?: string }) => {
+      if (e.code !== "auth/user-not-found") throw e;
+    });
 }
 
 export async function createInvitation(actor: Actor, raw: unknown): Promise<Invitation> {

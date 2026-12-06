@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/domain";
 import { ForbiddenError } from "@/lib/permissions";
-import { db } from "@/server/firebase-admin";
+import { adminAuth, db } from "@/server/firebase-admin";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import { createTask } from "@/server/services/tasks";
-import { changeRole, createInvitation, renameUser, revokeInvitation, setUserDisabled } from "@/server/services/users";
+import { changeRole, createInvitation, deleteUser, renameUser, revokeInvitation, setUserDisabled } from "@/server/services/users";
 import { createSession } from "@/server/session";
 import { listAuditLog } from "@/server/queries";
-import { auditActions, emulatorIdToken, makeUser, resetEmulators } from "./helpers";
+import { auditActions, emulatorIdToken, makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor, mentor: Actor;
 const sub = { name: "Programming", color: "blue" };
@@ -114,5 +114,29 @@ describe("renaming and ADMIN_EMAILS admins", () => {
     expect(isAdminEmail("boss@example.test.evil")).toBe(false);
     vi.unstubAllEnvs();
     expect(isAdminEmail("boss@example.test")).toBe(false);
+  });
+
+  it("deletes members for real, keeps their work, and refuses anyone above member", async () => {
+    const admin = { ...exec, admin: true };
+    await makeSubteam();
+    const t = await createTask(mentor, { title: "Wire intake", subteamId: "programming", assigneeIds: [member.uid, mentor.uid] });
+    await db().doc("tasks/legacy").set({ title: "Old", subteamId: "programming", assigneeId: member.uid });
+    await expect(deleteUser(exec, member.uid, "member")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(deleteUser(admin, member.uid, "wrong")).rejects.toThrow(/exactly/);
+    await expect(deleteUser(admin, mentor.uid, "mentor")).rejects.toThrow(/Only members/);
+    await expect(deleteUser(mentor, exec.uid, "executive")).rejects.toThrow(/Only members/);
+    await deleteUser(admin, member.uid, "member");
+    expect((await db().doc(`users/${member.uid}`).get()).exists).toBe(false);
+    expect((await db().doc(`tasks/${t.id}`).get()).get("assigneeIds")).toEqual([mentor.uid]);
+    expect((await db().doc("tasks/legacy").get()).get("assigneeId")).toBeUndefined();
+    expect(await auditActions()).toContain("user.delete");
+    await expect(deleteUser(mentor, member.uid, "member")).rejects.toThrow(/not found/);
+  });
+
+  it("deleting a member also removes their sign-in account", async () => {
+    await createSession(await emulatorIdToken("leaver@crescentschool.org"));
+    const { uid } = await adminAuth().getUserByEmail("leaver@crescentschool.org");
+    await deleteUser(mentor, uid, "leaver");
+    await expect(adminAuth().getUser(uid)).rejects.toThrow();
   });
 });
