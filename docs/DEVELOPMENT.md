@@ -2,7 +2,7 @@
 
 ## Local setup
 
-Requirements: Node 22 or later, Java 21 or later (Firebase emulators), and the dependencies from `npm install` (the Firebase CLI is a dev dependency).
+Requirements: Node 22.18 or later (the scripts run `.ts` files directly), Java 21 or later (Firebase emulators), and the dependencies from `npm install` (the Firebase CLI is a dev dependency).
 
 ```bash
 npm install
@@ -25,11 +25,11 @@ Sign in at http://localhost:3000 with the admin username and password, or click 
 
 | Command | Scope | Notes |
 | --- | --- | --- |
-| `npm test` | `tests/unit` | Pure logic: permissions, validation, dates, Gantt, calendar, overview, Discord formatting, the production env guard |
+| `npm run test:unit` | `tests/unit` | Pure logic: permissions, validation, dates, Gantt, calendar, overview, Discord formatting, the production env guard |
 | `npm run test:emulator` | `tests/integration`, `tests/rules` | Services and Firestore rules against throwaway emulators (`firebase.e2e.json` ports, project `demo-teamhub-test`) |
 | `npm run test:e2e` | `tests/e2e` | Playwright on desktop Chromium and an iPhone 13 profile. Starts its own emulators (9199/8180) and Next.js on 3100, so it runs alongside `npm run dev`. Needs `.env.local`. |
 
-The test ports differ from the dev ports on purpose, so tests never touch your local data.
+`npm test` runs `test:unit` then `test:emulator`. The test ports differ from the dev ports on purpose, so tests never touch your local data.
 
 ## Production deployment
 
@@ -40,7 +40,7 @@ Not yet done or tested against real services. Steps:
 3. **Web app config.** Project settings, Your apps, add a Web app. Copy its values into `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`. These are public identifiers, not secrets.
 4. **Server credentials.** Set `GCLOUD_PROJECT` to the project ID. On Google Cloud (Cloud Run, App Hosting) the default service account works with no key. Elsewhere (Vercel, a VPS), create a service account key (Project settings, Service accounts) and put the JSON on one line in `FIREBASE_SERVICE_ACCOUNT_KEY`. Keep it secret.
 5. **Rules.** `npx firebase deploy --only firestore:rules,firestore:indexes --project <project-id>`
-6. **Host.** Any Node host that runs `npm run build && npm start`. Set the variables above in the host's environment, not in a committed file. Do **not** set any `FIREBASE_*_EMULATOR_HOST`: the server refuses to start if one is present. `DEV_ADMIN_*` is ignored in production and can be left unset.
+6. **Host.** Any Node host that runs `npm run build && npm start`. Set the variables above in the host's environment, not in a committed file. Do **not** set any `FIREBASE_*_EMULATOR_HOST`: if one is present, every request fails with a 500 and the log says why. `DEV_ADMIN_*` is ignored in production and can be left unset.
 7. **First mentor.** With the service account available locally:
    ```bash
    FIREBASE_SERVICE_ACCOUNT_KEY='...' GCLOUD_PROJECT=<project-id> node scripts/grant-mentor.ts you@example.com
@@ -64,3 +64,5 @@ Delivery has only been tested with a mocked Discord API. The team's existing sco
 - Shared logic that does not need Firestore goes in `src/lib/` with a unit test.
 - Interface copy: sentence case, no em dashes, no emoji. Icons from `lucide-react`.
 - Run `npm run lint && npm run typecheck && npm test` before committing.
+
+The `grant-mentor` script has been tested against the Firestore emulator, not a real project.

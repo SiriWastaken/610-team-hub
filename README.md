@@ -6,7 +6,7 @@ Built with Next.js (App Router), TypeScript, Tailwind, Firebase Auth and Firesto
 
 ## Quick start (local, no Firebase account needed)
 
-Requirements: Node 22 or later, Java 21 or later (for the Firebase emulators).
+Requirements: Node 22.18 or later (scripts run TypeScript directly), Java 21 or later (for the Firebase emulators).
 
 ```bash
 npm install
@@ -36,8 +36,8 @@ Nobody can join without an invitation, and nobody can change their own role. See
 | `npm run dev:next` | Next.js only, when emulators are already running (`npm run emulators`) |
 | `npm run seed` | Create the local admin account in the running emulators |
 | `npm run lint` / `npm run typecheck` | ESLint and `tsc --noEmit` |
-| `npm test` | Unit tests |
-| `npm run test:emulator` | Integration and Firestore rules tests against throwaway emulators |
+| `npm test` | Unit tests, then integration and rules tests against throwaway emulators |
+| `npm run test:unit` / `npm run test:emulator` | Either half of `npm test` |
 | `npm run test:e2e` | Playwright, desktop and phone |
 | `npm run build` / `npm start` | Production build and server |
 

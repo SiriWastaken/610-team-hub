@@ -44,9 +44,9 @@ For local development there is a username and password account (`admin` by defau
 - `npm run seed` creates the account (`admin@teamhub-dev.test`) in the **Auth emulator** only. The script refuses to run unless both emulator hosts are set.
 - The sign-in route `POST /api/auth/dev-login` returns 404 unless `NODE_ENV` is not `production` **and** `FIREBASE_AUTH_EMULATOR_HOST` is set. The login form only shows the username field under the same condition. The password is checked by the emulator, not compared in app code.
 - Emulator settings live in `.env.development.local`, which Next.js loads only for `next dev`, so `next build` and `next start` never see them.
-- As a final guard, `src/instrumentation.ts` stops a production server at boot if any `FIREBASE_*_EMULATOR_HOST` variable is set, since the Admin SDK accepts unsigned tokens in emulator mode.
+- As a final guard, `src/instrumentation.ts` checks at boot whether a production server has any `FIREBASE_*_EMULATOR_HOST` set (the Admin SDK accepts unsigned tokens in emulator mode). If so, every request fails with a 500 and logs the reason, and the Admin SDK also refuses to initialize.
 
-Verified: a production build returns 404 for the dev login route, and a production server started with an emulator host set fails with "Firebase emulator hosts are set in a production build".
+Verified: a production build returns 404 for the dev login route, and a production server started with an emulator host set answers 500 and logs "Firebase emulator hosts are set in a production build".
 
 ## Discord
 
@@ -54,7 +54,7 @@ The bot token and webhook URL are server-only environment variables. They are ne
 
 ## Known gaps
 
-- `npm audit` reports high-severity advisories in `@grpc/grpc-js` pulled in by the `firebase` client package's Firestore module. Team Hub's browser code imports only `firebase/app` and `firebase/auth`, so that code is not shipped or run, but the advisories will stay until the Firebase SDK updates its dependency.
+- `npm audit` reports high-severity advisories in `@grpc/grpc-js` 1.9.x, nested under the `firebase` client package's Firestore module. Team Hub's browser code imports only `firebase/app` and `firebase/auth`, so that copy is not shipped or run. The server (`firebase-admin`) uses a separate, patched 1.14 copy. The warning will stay until the Firebase client SDK updates its dependency.
 - There is no rate limiting on the auth endpoints beyond what Firebase applies.
 - No Content Security Policy header is set yet.
 - Sign-out does not revoke the session server-side (see above).
