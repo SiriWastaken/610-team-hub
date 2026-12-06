@@ -1,13 +1,13 @@
 "use client";
 
-import { AlignLeft, Clock } from "lucide-react";
+import { AlignLeft, Clock, MessageSquare, Paperclip } from "lucide-react";
 import { useWorkspace } from "@/components/shell/workspace";
 import { cn } from "@/components/ui/cn";
 import { Avatar } from "@/components/ui/icons";
 import { diffDays, formatDate } from "@/lib/dates";
 import type { Task } from "@/lib/domain";
 
-/** The small row under a card title: priority, due date, details, people. Renders nothing when there is nothing to say. */
+/** The small row under a card title: priority, due date, details, comments, links, people. Renders nothing when there is nothing to say. */
 export function CardBadges({ task }: { task: Task }) {
   const ws = useWorkspace();
   const done = task.status === "completed";
@@ -15,7 +15,7 @@ export function CardBadges({ task }: { task: Task }) {
   const project = ws.lookup.project(task.projectId);
   const urgent = !done && (task.priority === "urgent" || task.priority === "high");
   const days = task.dueDate ? diffDays(ws.today, task.dueDate) : null;
-  if (!urgent && !task.dueDate && !task.description && people.length === 0 && !project) return null;
+  if (!urgent && !task.dueDate && !task.description && !task.commentCount && !task.attachments.length && people.length === 0 && !project) return null;
 
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
@@ -37,6 +37,18 @@ export function CardBadges({ task }: { task: Task }) {
         </span>
       )}
       {task.description && <AlignLeft className="size-3.5" aria-label="Has details" />}
+      {task.commentCount > 0 && (
+        <span className="tabular flex items-center gap-0.5" aria-label={`${task.commentCount} comments`}>
+          <MessageSquare className="size-3" />
+          {task.commentCount}
+        </span>
+      )}
+      {task.attachments.length > 0 && (
+        <span className="tabular flex items-center gap-0.5" aria-label={`${task.attachments.length} attachments`}>
+          <Paperclip className="size-3" />
+          {task.attachments.length}
+        </span>
+      )}
       {project && <span className="min-w-0 truncate">{project.name}</span>}
       {people.length > 0 && (
         <span className="ml-auto flex -space-x-1">

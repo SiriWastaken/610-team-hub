@@ -20,7 +20,9 @@ async function wipe() {
     const snap = await db.collection(c).where("demo", "==", true).get();
     for (let i = 0; i < snap.docs.length; i += 400) {
       const batch = db.batch();
-      snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      // Tasks go with their comments.
+      if (c === "tasks") await Promise.all(snap.docs.slice(i, i + 400).map((d) => db.recursiveDelete(d.ref)));
+      else snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
     n += snap.size;
@@ -164,17 +166,42 @@ for (const [k, name, subteamId, description] of PROJECTS)
   batch.set(db.doc(`projects/demo-project-${k}`), {
     name, description, subteamId, archived: false, createdBy: admin, createdAt: ago(40), updatedAt: ago(3), demo: true,
   });
+// A few cards with several members, links, and a conversation, so the card view has something to show.
+const EXTRA: Record<string, { also?: string[]; links?: [string, string][]; comments?: [string, string][] }> = {
+  p2: {
+    also: ["arjun"],
+    links: [["PathPlanner docs", "https://pathplanner.dev/home.html"]],
+    comments: [
+      ["arjun", "The practice field is free Thursday after 6 if you want to tune on carpet."],
+      ["daniel", "Perfect. I'll bring the laptop with the new paths."],
+    ],
+  },
+  b3: {
+    also: ["grace", "owen"],
+    links: [["Grant budget (demo link)", "https://docs.google.com/spreadsheets/d/demo-grant-budget/edit"]],
+    comments: [["maya", "Grace, can you send the budget numbers by Wednesday?"]],
+  },
+  p1: { links: [["WPILib 2027 beta notes", "https://docs.wpilib.org/"]] },
+  c4: { also: ["maya"], comments: [["noah", "Down to twelve. I'll ask at Saturday's meeting."]] },
+};
 for (const [i, [k, title, subteamId, status, priority, start, due, project, who, deps = [], description = ""]] of TASKS.entries()) {
   const updated = ago((i * 7) % 11);
   batch.set(db.doc(`tasks/demo-task-${k}`), {
     title, description, subteamId, status, priority,
     startDate: start === null ? null : day(start), dueDate: due === null ? null : day(due),
-    projectId: project ? `demo-project-${project}` : null, assigneeIds: who ? [uid(who)] : [],
+    projectId: project ? `demo-project-${project}` : null,
+    assigneeIds: [...(who ? [who] : []), ...(EXTRA[k]?.also ?? [])].map(uid),
+    attachments: (EXTRA[k]?.links ?? []).map(([t, url], j) => ({
+      id: `demo-link-${k}-${j}`, url, title: t, kind: url.includes("docs.google.com") ? "drive" : "link", addedBy: who ? uid(who) : admin, addedAt: Date.now() - 86_400_000,
+    })),
+    commentCount: EXTRA[k]?.comments?.length ?? 0,
     dependsOn: deps.map((d) => `demo-task-${d}`),
     order: i * 1024,
     createdBy: who ? uid(who) : admin, updatedBy: who ? uid(who) : admin,
     createdAt: ago(35), updatedAt: updated, completedAt: status === "completed" ? updated : null, demo: true,
   });
+  for (const [j, [by, body]] of (EXTRA[k]?.comments ?? []).entries())
+    batch.set(db.doc(`tasks/demo-task-${k}/comments/demo-comment-${j}`), { authorId: uid(by), body, createdAt: ago(2 - j * 0.5), demo: true });
 }
 for (const [i, [title, type, start, end, startTime, location, subteamId, description]] of EVENTS.entries())
   batch.set(db.doc(`events/demo-event-${i}`), {
