@@ -1,0 +1,108 @@
+import type { SubteamColor, TaskPriority, TaskStatus } from "@/lib/domain";
+import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/domain";
+import { cn } from "./cn";
+
+/** Linear-style status glyphs drawn on a 14px grid so they align with text. */
+export function StatusIcon({ status, className }: { status: TaskStatus; className?: string }) {
+  const common = { width: 14, height: 14, viewBox: "0 0 14 14", className: cn("shrink-0", className), role: "img" as const };
+  switch (status) {
+    case "not_started":
+      return (
+        <svg {...common} aria-label={STATUS_LABELS[status]} className={cn(common.className, "text-fg-3")}>
+          <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    case "in_progress":
+      return (
+        <svg {...common} aria-label={STATUS_LABELS[status]} className={cn(common.className, "text-warning")}>
+          <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" />
+        </svg>
+      );
+    case "blocked":
+      return (
+        <svg {...common} aria-label={STATUS_LABELS[status]} className={cn(common.className, "text-danger")}>
+          <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M4.5 7h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case "completed":
+      return (
+        <svg {...common} aria-label={STATUS_LABELS[status]} className={cn(common.className, "text-accent")}>
+          <circle cx="7" cy="7" r="6.25" fill="currentColor" />
+          <path d="M4.4 7.2 6.2 9l3.4-3.6" fill="none" stroke="var(--surface)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+  }
+}
+
+const BARS: Record<TaskPriority, number> = { low: 1, medium: 2, high: 3, urgent: 3 };
+
+export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
+  const filled = BARS[priority];
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      role="img"
+      aria-label={`${PRIORITY_LABELS[priority]} priority`}
+      className={cn("shrink-0", priority === "urgent" ? "text-danger" : "text-fg-2", className)}
+    >
+      {[0, 1, 2].map((i) => (
+        <rect
+          key={i}
+          x={2 + i * 4}
+          y={9 - i * 3}
+          width="2.5"
+          height={3 + i * 3}
+          rx="0.75"
+          fill="currentColor"
+          opacity={i < filled ? 1 : 0.22}
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function SubteamDot({ color, className }: { color: SubteamColor; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-block size-2 shrink-0 rounded-[3px]", className)}
+      style={{ background: `var(--sub-${color})` }}
+    />
+  );
+}
+
+export function Avatar({ name, photoURL, size = 20 }: { name: string; photoURL?: string | null; size?: number }) {
+  const initials = name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  if (photoURL) {
+    // eslint-disable-next-line @next/next/no-img-element -- tiny remote avatar; next/image config adds nothing here
+    return <img src={photoURL} alt="" width={size} height={size} className="shrink-0 rounded-full" referrerPolicy="no-referrer" />;
+  }
+  return (
+    <span
+      aria-hidden
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+      className="grid shrink-0 place-items-center rounded-full bg-active font-semibold text-fg-2"
+    >
+      {initials}
+    </span>
+  );
+}
+
+/** Team 610 mark: a crescent in the team green. */
+export function Logo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
+      <rect width="24" height="24" rx="6" fill="var(--accent)" />
+      <path d="M14.6 5.5a6.8 6.8 0 1 0 4.4 11.6 5.6 5.6 0 1 1-4.4-11.6Z" fill="var(--accent-fg)" />
+    </svg>
+  );
+}

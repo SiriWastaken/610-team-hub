@@ -1,0 +1,62 @@
+"use server";
+
+// Thin server actions: each authenticates via runAction, then delegates to a service that validates
+// input and checks the caller's role. Business rules live in src/server/services, not here.
+
+import { cookies } from "next/headers";
+import { runAction } from "@/server/action";
+import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
+import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
+import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
+import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
+import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
+import { createTask, deleteTask, setTaskStatus, updateTask } from "@/server/services/tasks";
+import { changeRole, createInvitation, revokeInvitation, setUserDisabled } from "@/server/services/users";
+import { assertCan } from "@/lib/permissions";
+import { col } from "@/server/collections";
+import { NotFoundError } from "@/server/services/common";
+
+export const createTaskAction = async (input: unknown) => runAction((a) => createTask(a, input).then((t) => t.id));
+export const updateTaskAction = async (id: string, input: unknown) => runAction((a) => updateTask(a, id, input).then(() => null));
+export const setTaskStatusAction = async (taskId: string, status: string) => runAction((a) => setTaskStatus(a, { taskId, status }));
+export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
+
+export const createProjectAction = async (input: unknown) => runAction((a) => createProject(a, input).then((p) => p.id));
+export const updateProjectAction = async (id: string, input: unknown) => runAction((a) => updateProject(a, id, input));
+export const archiveProjectAction = async (id: string, archived: boolean) => runAction((a) => setProjectArchived(a, id, archived));
+export const deleteProjectAction = async (id: string) => runAction((a) => deleteProject(a, id));
+
+export const createEventAction = async (input: unknown) => runAction((a) => createEvent(a, input).then((e) => e.id));
+export const updateEventAction = async (id: string, input: unknown) => runAction((a) => updateEvent(a, id, input));
+export const deleteEventAction = async (id: string) => runAction((a) => deleteEvent(a, id));
+
+export const createJournalAction = async (input: unknown) => runAction((a) => createJournalEntry(a, input).then((j) => j.id));
+// Autosave runs every few seconds while typing; the editor refreshes the entry list itself when needed.
+export const updateJournalAction = async (id: string, input: unknown) =>
+  runAction((a) => updateJournalEntry(a, id, input), { refresh: false });
+export const deleteJournalAction = async (id: string) => runAction((a) => deleteJournalEntry(a, id));
+
+export const createSubteamAction = async (input: unknown) => runAction((a) => createSubteam(a, input).then((s) => s.id));
+export const updateSubteamAction = async (id: string, input: unknown) => runAction((a) => updateSubteam(a, id, input));
+export const deleteSubteamAction = async (id: string, confirmName: string) => runAction((a) => deleteSubteam(a, id, confirmName));
+
+export const changeRoleAction = async (uid: string, role: string) => runAction((a) => changeRole(a, { uid, role }));
+export const setUserDisabledAction = async (uid: string, disabled: boolean) => runAction((a) => setUserDisabled(a, uid, disabled));
+export const inviteAction = async (input: unknown) => runAction((a) => createInvitation(a, input).then(() => null));
+export const revokeInviteAction = async (email: string) => runAction((a) => revokeInvitation(a, email));
+
+/** Summary text plus which delivery path is configured. Never exposes tokens or webhook URLs. */
+export const discordPreviewAction = async (subteamId: string) =>
+  runAction(async (a) => {
+    assertCan(a.role, "discord:send");
+    const sub = await col("subteams").doc(subteamId).get();
+    if (!sub.exists) throw new NotFoundError("Subteam");
+    const target = discordTarget(sub.get("discordChannelId") ?? null);
+    return { text: await buildSubteamSummary(subteamId), target: target.kind };
+  }, { refresh: false });
+export const discordSendAction = async (subteamId: string) => runAction((a) => sendSubteamSummary(a, subteamId));
+
+export async function setThemeAction(theme: string) {
+  if (!["light", "dark", "system"].includes(theme)) return;
+  (await cookies()).set("theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+}

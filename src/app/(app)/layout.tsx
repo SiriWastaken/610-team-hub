@@ -1,0 +1,44 @@
+import { CommandPalette } from "@/components/shell/command-palette";
+import { NavStateProvider } from "@/components/shell/nav-state";
+import { Sidebar } from "@/components/shell/sidebar";
+import { WorkspaceProvider } from "@/components/shell/workspace";
+import { TaskDialogProvider } from "@/features/tasks/task-dialog";
+import { todayIn } from "@/lib/dates";
+import { listAllTasks, listProjects, listSubteams, listUsers } from "@/server/queries";
+import { requireUser } from "@/server/session";
+
+export default async function AppLayout({ children }: LayoutProps<"/">) {
+  const { profile, actor } = await requireUser();
+  const [subteams, projects, users, tasks] = await Promise.all([
+    listSubteams(actor),
+    listProjects(actor),
+    listUsers(actor),
+    listAllTasks(actor),
+  ]);
+  const openCounts: Record<string, number> = {};
+  for (const t of tasks) if (t.status !== "completed") openCounts[t.subteamId] = (openCounts[t.subteamId] ?? 0) + 1;
+
+  return (
+    <WorkspaceProvider
+      value={{
+        me: { uid: profile.uid, displayName: profile.displayName, email: profile.email, photoURL: profile.photoURL, role: profile.role },
+        subteams,
+        projects,
+        // Only what pickers and labels need; emails stay on the server except on the mentor-only Admin page.
+        users: users.map(({ uid, displayName, photoURL, role, disabled }) => ({ uid, displayName, photoURL, role, disabled })),
+        tasks,
+        today: todayIn(),
+      }}
+    >
+      <NavStateProvider>
+        <TaskDialogProvider>
+        <div className="flex min-h-dvh">
+          <Sidebar openCounts={openCounts} />
+          <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+        </div>
+        <CommandPalette />
+        </TaskDialogProvider>
+      </NavStateProvider>
+    </WorkspaceProvider>
+  );
+}

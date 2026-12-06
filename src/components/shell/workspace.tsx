@@ -1,0 +1,52 @@
+"use client";
+
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import type { Project, Role, Subteam, Task, UserProfile } from "@/lib/domain";
+import { can, type Permission } from "@/lib/permissions";
+
+export interface Workspace {
+  me: Pick<UserProfile, "uid" | "displayName" | "email" | "photoURL" | "role">;
+  subteams: Subteam[];
+  projects: Project[];
+  users: Pick<UserProfile, "uid" | "displayName" | "photoURL" | "role" | "disabled">[];
+  tasks: Task[];
+  today: string;
+}
+
+const Ctx = createContext<(Workspace & { lookup: Lookup }) | null>(null);
+
+interface Lookup {
+  subteam: (id: string | null) => Subteam | undefined;
+  project: (id: string | null) => Project | undefined;
+  user: (id: string | null) => Workspace["users"][number] | undefined;
+  task: (id: string | null) => Task | undefined;
+}
+
+/** Shared, already-authorized reference data for client components (pickers, labels). */
+export function WorkspaceProvider({ value, children }: { value: Workspace; children: ReactNode }) {
+  const full = useMemo(() => {
+    const s = new Map(value.subteams.map((x) => [x.id, x]));
+    const p = new Map(value.projects.map((x) => [x.id, x]));
+    const u = new Map(value.users.map((x) => [x.uid, x]));
+    const t = new Map(value.tasks.map((x) => [x.id, x]));
+    const lookup: Lookup = {
+      subteam: (id) => (id ? s.get(id) : undefined),
+      project: (id) => (id ? p.get(id) : undefined),
+      user: (id) => (id ? u.get(id) : undefined),
+      task: (id) => (id ? t.get(id) : undefined),
+    };
+    return { ...value, lookup };
+  }, [value]);
+  return <Ctx value={full}>{children}</Ctx>;
+}
+
+export function useWorkspace() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useWorkspace must be used inside WorkspaceProvider");
+  return v;
+}
+
+/** UI hint only. The server enforces the same rule on every action. */
+export function useCan(permission: Permission): boolean {
+  return can(useWorkspace().me.role as Role, permission);
+}

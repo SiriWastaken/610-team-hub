@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Logo } from "@/components/ui/icons";
+import { isEmulatorMode } from "@/server/firebase-admin";
+import { getSessionUser } from "@/server/session";
+import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  if (await getSessionUser()) redirect("/");
+  const { next } = await searchParams;
+  const safeNext = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  return (
+    <main className="grid min-h-full place-items-center px-6 py-16">
+      <div className="w-full max-w-[340px]">
+        <Logo className="size-8" />
+        <h1 className="mt-6 text-xl font-semibold tracking-tight">Sign in to Team Hub</h1>
+        <p className="mt-1.5 text-sm text-fg-2">Team 610 Crescent Coyotes. Use the Google account a mentor invited.</p>
+        <LoginForm next={safeNext} devLogin={isEmulatorMode()} />
+      </div>
+    </main>
+  );
+}
