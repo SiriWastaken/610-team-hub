@@ -1,25 +1,30 @@
 "use client";
 
-import { CornerDownLeft, Shield } from "lucide-react";
+import { CornerDownLeft, Plus, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
-import { SubteamDot } from "@/components/ui/icons";
+import { StatusIcon, SubteamDot } from "@/components/ui/icons";
+import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { useNavState } from "./nav-state";
 import { NAV } from "./sidebar";
 import { useCan, useWorkspace } from "./workspace";
 
 interface Item {
+  key: string;
   label: string;
-  href: string;
+  href?: string;
+  run?: () => void;
   icon: ReactNode;
   group: string;
 }
 
-/** ⌘K / Ctrl+K quick navigation across pages and subteam boards. */
+/** ⌘K / Ctrl+K: jump to a page, a subteam board or any task by title, or start a new task. */
 export function CommandPalette() {
-  const { subteams } = useWorkspace();
+  const { subteams, tasks } = useWorkspace();
   const isMentor = useCan("user:manage");
+  const canCreate = useCan("task:create");
+  const { openTask, newTask } = useTaskDialog();
   const { paletteOpen, setPaletteOpen } = useNavState();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -28,13 +33,22 @@ export function CommandPalette() {
 
   const items = useMemo<Item[]>(
     () => [
-      ...NAV.map(({ href, label, icon: Icon }) => ({ href, label, icon: <Icon className="size-4" />, group: "Go to" })),
-      ...(isMentor ? [{ href: "/admin", label: "Admin", icon: <Shield className="size-4" />, group: "Go to" }] : []),
-      ...subteams.map((s) => ({ href: `/subteams/${s.id}`, label: s.name, icon: <SubteamDot color={s.color} className="mx-1" />, group: "Subteams" })),
+      ...(canCreate ? [{ key: "new-task", label: "New task", run: () => newTask(), icon: <Plus className="size-4" />, group: "Create" }] : []),
+      ...NAV.map(({ href, label, icon: Icon }) => ({ key: href, href, label, icon: <Icon className="size-4" />, group: "Go to" })),
+      ...(isMentor ? [{ key: "/admin", href: "/admin", label: "Admin", icon: <Shield className="size-4" />, group: "Go to" }] : []),
+      ...subteams.map((s) => ({ key: s.id, href: `/subteams/${s.id}`, label: s.name, icon: <SubteamDot color={s.color} className="mx-1" />, group: "Subteams" })),
     ],
-    [subteams, isMentor],
+    [subteams, isMentor, canCreate, newTask],
   );
-  const results = items.filter((i) => i.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const q = query.trim().toLowerCase();
+  const taskResults: Item[] = q
+    ? tasks
+        .filter((t) => t.title.toLowerCase().includes(q))
+        .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed"))
+        .slice(0, 8)
+        .map((t) => ({ key: `task-${t.id}`, label: t.title, run: () => openTask(t.id), icon: <StatusIcon status={t.status} />, group: "Task" }))
+    : [];
+  const results = [...items.filter((i) => i.label.toLowerCase().includes(q)), ...taskResults];
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -61,7 +75,8 @@ export function CommandPalette() {
   function go(item: Item | undefined) {
     if (!item) return;
     setPaletteOpen(false);
-    router.push(item.href);
+    if (item.run) item.run();
+    else if (item.href) router.push(item.href);
   }
 
   return (
@@ -91,13 +106,13 @@ export function CommandPalette() {
             go(results[index]);
           }
         }}
-        placeholder="Jump to a page or subteam"
+        placeholder="Jump to a page, subteam or task"
         aria-label="Search pages and subteams"
         className="h-11 w-full border-b border-line bg-transparent px-4 text-base outline-none placeholder:text-fg-3 focus-visible:outline-none"
       />
       <ul className="scroll-quiet max-h-80 overflow-y-auto p-1.5" role="listbox">
         {results.map((item, i) => (
-          <li key={item.href} role="option" aria-selected={i === index}>
+          <li key={item.key} role="option" aria-selected={i === index}>
             <button
               type="button"
               onMouseMove={() => setIndex(i)}
@@ -108,8 +123,8 @@ export function CommandPalette() {
               )}
             >
               <span className="text-fg-3">{item.icon}</span>
-              {item.label}
-              <span className="ml-auto text-xs text-fg-3">{i === index ? <CornerDownLeft className="size-3.5" /> : item.group}</span>
+              <span className="truncate">{item.label}</span>
+              <span className="ml-auto shrink-0 text-xs text-fg-3">{i === index ? <CornerDownLeft className="size-3.5" /> : item.group}</span>
             </button>
           </li>
         ))}

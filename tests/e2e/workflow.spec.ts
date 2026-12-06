@@ -50,7 +50,7 @@ test("executive creates a project and tasks, edits, completes, and the views agr
     await page.getByRole("button", { name: "New task" }).click();
     await page.getByLabel("Task title").fill(title);
     await card.getByRole("button", { name: "Add task" }).click();
-    await expect(card.getByLabel("Title")).toHaveValue(title);
+    await expect(card.getByLabel("Title", { exact: true })).toHaveValue(title);
   };
   const saved = (title: string) => async () => (await adminDb().collection("tasks").where("title", "==", title).get()).docs[0]?.data();
 
@@ -367,4 +367,48 @@ test("command palette navigates", async ({ page }) => {
   await page.getByLabel("Search pages and subteams").fill("time");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/timeline/);
+});
+
+test("tasks can be started from anywhere: the C key, the palette, a calendar day and a timeline project", async ({ page }) => {
+  await login(page, "exec");
+  await page.goto("/calendar");
+  // C opens a new task with project and due date right in the form.
+  // Retry until the page has hydrated and the shortcut is listening.
+  await expect(async () => {
+    await page.keyboard.press("c");
+    await expect(page.getByLabel("Task title")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.getByLabel("Task title").fill("Book the practice field");
+  await page.getByRole("dialog").getByLabel("Board").selectOption({ label: "Programming" });
+  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 3));
+  await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Book the practice field");
+  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveValue(plusDays(today(), 3));
+  await page.keyboard.press("Escape");
+
+  // A calendar day offers a task due that day.
+  const day = page.locator(`[data-date="${plusDays(today(), 4)}"]`);
+  await day.hover();
+  await day.getByRole("button", { name: /^Add on/ }).click();
+  await day.getByRole("menuitem", { name: "Task due this day" }).click();
+  await page.getByLabel("Task title").fill("Print pit banners");
+  await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Print pit banners");
+  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveValue(plusDays(today(), 4));
+  await page.keyboard.press("Escape");
+  await expect(day.getByRole("button", { name: /Print pit banners/ })).toBeVisible();
+
+  // The palette finds tasks by title and opens them.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages and subteams").fill("pit banners");
+  await expect(page.getByRole("option", { name: /Print pit banners/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("Print pit banners");
+  await page.keyboard.press("Escape");
+
+  // Each timeline project has its own add button, which fills in the project.
+  await page.goto("/timeline");
+  await page.getByRole("button", { name: "Add task to Swerve drivetrain" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Project")).toHaveValue(/.+/);
+  await page.keyboard.press("Escape");
 });

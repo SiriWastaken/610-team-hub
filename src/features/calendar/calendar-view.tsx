@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -31,6 +31,21 @@ export function CalendarView({
 }) {
   const ws = useWorkspace();
   const canEdit = useCan("event:write");
+  const canCreateTask = useCan("task:create");
+  const { newTask } = useTaskDialog();
+  const [menu, setMenu] = useState<string | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (!(e.target as HTMLElement).closest(`[data-date="${menu}"]`) || (e instanceof KeyboardEvent && e.key === "Escape")) setMenu(null);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [menu]);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -124,17 +139,51 @@ export function CalendarView({
                     {toUTCDate(d).getUTCDate()}
                   </span>
                 )}
-                {canEdit && (
+                {(canEdit || canCreateTask) && (
                   <button
                     type="button"
-                    onClick={() => setDialog({ event: null, date: d })}
-                    className="ml-auto hidden size-5 place-items-center rounded text-fg-3 group-hover:grid hover:bg-hover hover:text-fg"
-                    aria-label={`Add event on ${formatDate(d, "long")}`}
+                    onClick={() => setMenu(menu === d ? null : d)}
+                    aria-expanded={menu === d}
+                    className={cn(
+                      "ml-auto size-5 place-items-center rounded text-fg-3 group-hover:grid hover:bg-hover hover:text-fg",
+                      menu === d ? "grid bg-hover" : "hidden",
+                    )}
+                    aria-label={`Add on ${formatDate(d, "long")}`}
                   >
                     <Plus className="size-3.5" />
                   </button>
                 )}
               </div>
+              {menu === d && (
+                <div role="menu" className="absolute top-7 right-1 z-20 flex w-36 flex-col rounded-lg border border-line bg-surface p-1 shadow-pop">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(null);
+                        setDialog({ event: null, date: d });
+                      }}
+                      className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                    >
+                      Event
+                    </button>
+                  )}
+                  {canCreateTask && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(null);
+                        newTask({ dueDate: d });
+                      }}
+                      className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                    >
+                      Task due this day
+                    </button>
+                  )}
+                </div>
+              )}
               <ul className="mt-0.5 flex flex-col gap-px">
                 {list.slice(0, max).map((item) => (
                   <li key={item.kind === "task" ? item.task.id : `${item.event.id}-${d}`}>

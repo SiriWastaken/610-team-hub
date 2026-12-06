@@ -57,6 +57,7 @@ export const useTaskDialog = () => useContext(Ctx);
 /** One card view for the whole app, so every page opens and edits tasks the same way. */
 export function TaskDialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ mode: "closed" });
+  const canCreate = useCan("task:create");
   const api = useMemo(
     () => ({
       openTask: (taskId: string) => setState({ mode: "edit", taskId }),
@@ -65,6 +66,19 @@ export function TaskDialogProvider({ children }: { children: ReactNode }) {
     [],
   );
   const close = () => setState({ mode: "closed" });
+  // C or N anywhere starts a new task. On a board the same keys open its inline composer instead.
+  useEffect(() => {
+    if (!canCreate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "c" && e.key !== "n")) return;
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector("dialog[open], [data-column]")) return;
+      e.preventDefault();
+      api.newTask();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canCreate, api]);
   return (
     <Ctx value={api}>
       {children}
@@ -80,7 +94,9 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState("");
-  const [subteamId, setSubteamId] = useState(defaults.subteamId ?? ws.subteams[0]?.id ?? "");
+  const [subteamId, setSubteamId] = useState(defaults.subteamId ?? ws.lookup.project(defaults.projectId ?? null)?.subteamId ?? ws.subteams[0]?.id ?? "");
+  const [projectId, setProjectId] = useState(defaults.projectId ?? "");
+  const [dueDate, setDueDate] = useState(defaults.dueDate ?? "");
 
   if (ws.subteams.length === 0) {
     return (
@@ -97,24 +113,41 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
           e.preventDefault();
           if (!title.trim()) return;
           startTransition(async () => {
-            const r = await createTaskAction({ ...defaults, title: title.trim(), subteamId });
+            const r = await createTaskAction({ ...defaults, title: title.trim(), subteamId, projectId: projectId || null, dueDate: dueDate || null });
             if (!r.ok) return toast(r.error, "error");
             onCreated(r.data);
           });
         }}
       >
         <Input autoFocus aria-label="Task title" placeholder="What needs doing?" value={title} onChange={(e) => setTitle(e.target.value)} />
-        {!defaults.subteamId && (
-          <Field label="Board" htmlFor="new-subteam">
-            <Select id="new-subteam" value={subteamId} onChange={(e) => setSubteamId(e.target.value)}>
-              {ws.subteams.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+        <div className="grid grid-cols-2 gap-3">
+          {!defaults.subteamId && (
+            <Field label="Board" htmlFor="new-subteam" className="col-span-2">
+              <Select id="new-subteam" value={subteamId} onChange={(e) => setSubteamId(e.target.value)}>
+                {ws.subteams.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field label="Project" htmlFor="new-project">
+            <Select id="new-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <option value="">No project</option>
+              {ws.projects
+                .filter((p) => !p.archived)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
             </Select>
           </Field>
-        )}
+          <Field label="Due date" htmlFor="new-due">
+            <Input id="new-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </Field>
+        </div>
         <Button variant="primary" type="submit" disabled={pending || !title.trim()} className="self-end">
           Add task
         </Button>
