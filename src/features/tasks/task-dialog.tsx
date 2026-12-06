@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, FileText, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarDays, Check, FileText, FolderKanban, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -175,6 +175,15 @@ function CardDialog({ taskId, onClose }: { taskId: string; onClose: () => void }
 
 type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn">>;
 
+type Section = "members" | "dates" | "project" | "dependencies" | "attachments";
+const SECTIONS: { key: Section; label: string; icon: ReactNode }[] = [
+  { key: "members", label: "Members", icon: <UserPlus /> },
+  { key: "dates", label: "Dates", icon: <CalendarDays /> },
+  { key: "project", label: "Project", icon: <FolderKanban /> },
+  { key: "dependencies", label: "Dependency", icon: <GitBranch /> },
+  { key: "attachments", label: "Attachment", icon: <Paperclip /> },
+];
+
 function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }) {
   const ws = useWorkspace();
   const toast = useToast();
@@ -215,6 +224,22 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
     if (drivePickerEnabled && canEdit) preloadDrivePicker().catch(() => {});
   }, [canEdit]);
 
+  // Like Trello: empty parts stay out of the way until someone adds them from the bar under the title.
+  const [shown, setShown] = useState<Section[]>([]);
+  const blocked = ws.tasks.some((t) => t.dependsOn.includes(task.id));
+  const has: Record<Section, boolean> = {
+    members: task.assigneeIds.length > 0,
+    dates: Boolean(task.startDate || task.dueDate),
+    project: Boolean(task.projectId),
+    dependencies: task.dependsOn.length > 0 || blocked,
+    attachments: task.attachments.length > 0,
+  };
+  const show = Object.fromEntries(SECTIONS.map(({ key }) => [key, has[key] || shown.includes(key)])) as Record<Section, boolean>;
+  // People who can only join a card always see the Join button.
+  if (!canEdit && canJoin) show.members = true;
+  const opened = (key: Section) => shown.includes(key) && !has[key];
+  const addable = canEdit ? SECTIONS.filter(({ key }) => !show[key]) : [];
+
   const toggleDone = () => {
     const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
     save({ status }, () => setTaskStatusAction(task.id, status, order));
@@ -239,21 +264,68 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
         </button>
         <TitleEditor title={task.title} readOnly={!canEdit} onSave={(title) => save({ title })} />
       </div>
+      {addable.length > 0 && (
+        <div role="toolbar" aria-label="Add to card" className="mt-4 ml-8 flex flex-wrap gap-1.5">
+          {addable.map(({ key, label, icon }) => (
+            <Button key={key} size="sm" onClick={() => setShown((s) => [...s, key])}>
+              {icon}
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="mt-5 flex flex-col gap-6 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <Members
-            task={task}
-            canEdit={canEdit}
-            onChange={(assigneeIds) => save({ assigneeIds })}
-            onJoin={canJoin ? () => save({ assigneeIds: [...task.assigneeIds, ws.me.uid] }, () => joinTaskAction(task.id)) : undefined}
-          />
+          {(show.members || show.dates || show.project) && (
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+              {show.members && (
+                <Members
+                  task={task}
+                  canEdit={canEdit}
+                  initialOpen={opened("members")}
+                  onChange={(assigneeIds) => save({ assigneeIds })}
+                  onJoin={canJoin ? () => save({ assigneeIds: [...task.assigneeIds, ws.me.uid] }, () => joinTaskAction(task.id)) : undefined}
+                />
+              )}
+              {show.dates && <Dates task={task} canEdit={canEdit} save={save} autoFocus={opened("dates")} />}
+              {show.project && (
+                <Field label="Project" htmlFor="card-project" className="w-48">
+                  <Select
+                    id="card-project"
+                    autoFocus={opened("project")}
+                    disabled={!canEdit}
+                    value={task.projectId ?? ""}
+                    onChange={(e) => save({ projectId: e.target.value || null })}
+                  >
+                    <option value="">No project</option>
+                    {ws.projects
+                      .filter((p) => !p.archived || p.id === task.projectId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              )}
+            </div>
+          )}
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
-          <Dependencies task={task} canEdit={canEdit} onChange={(dependsOn) => save({ dependsOn })} />
-          <Attachments task={task} canEdit={canEdit} onPickDrive={drivePickerEnabled && canEdit ? pickDrive : undefined} />
+          {show.dependencies && (
+            <Dependencies task={task} canEdit={canEdit} initialOpen={opened("dependencies")} onChange={(dependsOn) => save({ dependsOn })} />
+          )}
+          {show.attachments && (
+            <Attachments
+              task={task}
+              canEdit={canEdit}
+              initialOpen={opened("attachments")}
+              onPickDrive={drivePickerEnabled && canEdit ? pickDrive : undefined}
+            />
+          )}
           <Comments task={task} />
         </div>
 
-        <aside className="order-first flex w-full shrink-0 flex-col gap-3 sm:order-none sm:w-48">
+        <aside className="order-first flex w-full shrink-0 flex-col gap-3 sm:order-none sm:w-44">
           <Field label="Status" htmlFor="card-status">
             <Select id="card-status" disabled={!canEdit} value={task.status} onChange={(e) => save({ status: e.target.value as TaskStatus })}>
               {TASK_STATUSES.map((s) => (
@@ -263,7 +335,6 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
               ))}
             </Select>
           </Field>
-          <Dates task={task} canEdit={canEdit} save={save} />
           <Field label="Priority" htmlFor="card-priority">
             <Select id="card-priority" disabled={!canEdit} value={task.priority} onChange={(e) => save({ priority: e.target.value as Task["priority"] })}>
               {TASK_PRIORITIES.map((p) => (
@@ -271,18 +342,6 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
                   {PRIORITY_LABELS[p]}
                 </option>
               ))}
-            </Select>
-          </Field>
-          <Field label="Project" htmlFor="card-project">
-            <Select id="card-project" disabled={!canEdit} value={task.projectId ?? ""} onChange={(e) => save({ projectId: e.target.value || null })}>
-              <option value="">No project</option>
-              {ws.projects
-                .filter((p) => !p.archived || p.id === task.projectId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
             </Select>
           </Field>
           <Field label="Board" htmlFor="card-subteam">
@@ -310,11 +369,11 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
  * Start and due date side by side. They may be the same day. Moving one past the other carries the other
  * along, the way a calendar moves an event's end with its start, instead of refusing the change.
  */
-function Dates({ task, canEdit, save }: { task: Task; canEdit: boolean; save: (p: Patch) => Promise<boolean> }) {
+function Dates({ task, canEdit, save, autoFocus }: { task: Task; canEdit: boolean; save: (p: Patch) => Promise<boolean>; autoFocus?: boolean }) {
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="mb-1.5 text-xs font-medium text-fg-2">Dates</legend>
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
+      <div className="grid grid-cols-2 gap-1.5">
         <label className="flex flex-col gap-1 text-2xs text-fg-3">
           Start
           <DateInput
@@ -330,6 +389,7 @@ function Dates({ task, canEdit, save }: { task: Task; canEdit: boolean; save: (p
           <DateInput
             id="card-due"
             label="Due date"
+            autoFocus={autoFocus}
             disabled={!canEdit}
             value={task.dueDate}
             onSave={(dueDate) => save(dueDate && task.startDate && dueDate < task.startDate ? { dueDate, startDate: dueDate } : { dueDate })}
@@ -347,16 +407,19 @@ function DateInput({
   value,
   disabled,
   onSave,
+  autoFocus,
 }: {
   id: string;
   label: string;
   value: string | null;
   disabled: boolean;
   onSave: (v: string | null) => Promise<boolean>;
+  autoFocus?: boolean;
 }) {
   return (
     <Input
       key={value}
+      autoFocus={autoFocus}
       id={id}
       aria-label={label}
       type="date"
@@ -410,14 +473,16 @@ function Members({
   canEdit,
   onChange,
   onJoin,
+  initialOpen = false,
 }: {
   task: Task;
   canEdit: boolean;
   onChange: (ids: string[]) => void;
   onJoin?: () => void;
+  initialOpen?: boolean;
 }) {
   const ws = useWorkspace();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const people = ws.users
     .filter((u) => !u.disabled || task.assigneeIds.includes(u.uid))
@@ -559,9 +624,19 @@ function Description({ value, canEdit, onSave }: { value: string; canEdit: boole
   );
 }
 
-function Attachments({ task, canEdit, onPickDrive }: { task: Task; canEdit: boolean; onPickDrive?: () => void }) {
+function Attachments({
+  task,
+  canEdit,
+  onPickDrive,
+  initialOpen = false,
+}: {
+  task: Task;
+  canEdit: boolean;
+  onPickDrive?: () => void;
+  initialOpen?: boolean;
+}) {
   const toast = useToast();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(initialOpen);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
@@ -765,10 +840,20 @@ function Comments({ task }: { task: Task }) {
  * focusing the search shows likely candidates (same project, then same board, soonest due first)
  * before anything is typed, and arrow keys and Enter work.
  */
-function Dependencies({ task, canEdit, onChange }: { task: Task; canEdit: boolean; onChange: (ids: string[]) => void }) {
+function Dependencies({
+  task,
+  canEdit,
+  onChange,
+  initialOpen = false,
+}: {
+  task: Task;
+  canEdit: boolean;
+  onChange: (ids: string[]) => void;
+  initialOpen?: boolean;
+}) {
   const ws = useWorkspace();
   const { openTask } = useTaskDialog();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const blocking = ws.tasks.filter((t) => t.dependsOn.includes(task.id));

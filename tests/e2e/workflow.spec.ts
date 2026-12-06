@@ -59,13 +59,18 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await card.getByLabel("Description").fill("Use the characterization data from the practice field.");
   await card.getByRole("button", { name: "Save" }).click();
   await card.getByLabel("Priority").selectOption("high");
+  // An empty card shows only what is set; the bar under the title adds the rest.
+  await expect(card.getByLabel("Due date")).toHaveCount(0);
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dates" }).click();
+  await expect(card.getByLabel("Due date")).toBeFocused();
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Project" }).click();
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Members" }).click();
   await card.getByLabel("Start date").fill(today());
   await card.getByLabel("Due date").fill(plusDays(today(), 5));
   await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
-  await card.getByRole("button", { name: "Add members" }).click();
   await card.getByRole("menuitemcheckbox", { name: "exec" }).click();
   await card.getByRole("menuitemcheckbox", { name: "member" }).click();
-  await card.getByRole("button", { name: "Add", exact: true }).click();
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Attachment" }).click();
   await card.getByLabel("Link", { exact: true }).fill("https://drive.google.com/file/d/abc123/view");
   await card.getByLabel("Link name").fill("Swerve characterization");
   await card.getByRole("button", { name: "Attach" }).click();
@@ -88,12 +93,14 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await page.keyboard.press("Escape");
 
   await newTask("Write auto routines");
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dates" }).click();
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Project" }).click();
   await card.getByLabel("Due date").fill(plusDays(today(), 12));
   await card.getByLabel("Start date").fill(plusDays(today(), 6));
   await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
   // Dependencies: the picker suggests tasks before anything is typed; typing narrows it and Enter adds.
-  await card.getByRole("button", { name: "Add dependency" }).click();
-  await expect(card.getByRole("option").first()).toBeVisible();
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dependency" }).click();
+  await expect(card.getByRole("listbox", { name: "Tasks" }).getByRole("option").first()).toBeVisible();
   await card.getByLabel("Find a task this depends on").fill("Tune");
   await page.keyboard.press("Enter");
   await expect(card.getByRole("button", { name: "Stop depending on Tune swerve module PID" })).toBeVisible();
