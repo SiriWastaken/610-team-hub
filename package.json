@@ -6,7 +6,7 @@
     "dev": "firebase emulators:exec --only auth,firestore --ui --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data ) \"npm run seed && next dev\"",
     "dev:next": "next dev",
     "emulators": "firebase emulators:start --only auth,firestore --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data )",
-    "seed": "node --env-file=.env.local scripts/seed-dev.ts",
+    "seed": "node --env-file=.env.local --env-file=.env.development.local scripts/seed-dev.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -14,7 +14,8 @@
     "test": "npm run test:unit && npm run test:emulator",
     "test:unit": "vitest run tests/unit",
     "test:emulator": "firebase emulators:exec --only auth,firestore --project demo-teamhub-test \"vitest run tests/rules tests/integration\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "setup": "sh scripts/setup-env.sh"
   },
   "dependencies": {
     "firebase": "^13.4.0",

@@ -40,9 +40,9 @@ export async function makeSubteam(id = "programming", name = "Programming"): Pro
 }
 
 /** Signs in through the Auth emulator REST API, returning a real (emulator-signed) ID token. */
-export async function emulatorIdToken(email: string, password = "test-password-1"): Promise<string> {
+export async function emulatorIdToken(email: string, emailVerified = true, password = "test-password-1"): Promise<string> {
   try {
-    await adminAuth().createUser({ email, password });
+    await adminAuth().createUser({ email, password, emailVerified });
   } catch {
     // already exists
   }

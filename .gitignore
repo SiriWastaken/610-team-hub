@@ -53,3 +53,4 @@ ui-debug.log*
 /playwright/.cache/
 
 !.env.example
+/.next-e2e/

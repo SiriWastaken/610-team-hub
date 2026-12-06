@@ -62,6 +62,7 @@ export async function createSession(idToken: string): Promise<CreateSessionResul
   const profile = await resolveSignIn({
     uid: decoded.uid,
     email: decoded.email,
+    emailVerified: decoded.email_verified === true,
     name: typeof decoded.name === "string" ? decoded.name : undefined,
     picture: decoded.picture,
   });

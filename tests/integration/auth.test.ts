@@ -44,6 +44,12 @@ describe("sign-in and sessions", () => {
     expect(await createSession(await emulatorIdToken("student@example.test"))).toEqual({ ok: false, reason: "no-access" });
   });
 
+  it("refuses an invited email whose ownership is not verified", async () => {
+    const mentor = await makeUser("mentor");
+    await createInvitation(mentor, { email: "student@example.test", role: "executive" });
+    expect(await createSession(await emulatorIdToken("student@example.test", false))).toEqual({ ok: false, reason: "no-access" });
+  });
+
   it("rejects forged tokens", async () => {
     await expect(createSession("not-a-token")).rejects.toThrow();
   });

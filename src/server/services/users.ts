@@ -9,6 +9,7 @@ import { audit, ConflictError, NotFoundError, now } from "./common";
 export interface SignInIdentity {
   uid: string;
   email: string | undefined;
+  emailVerified: boolean;
   name: string | undefined;
   picture: string | undefined;
 }
@@ -28,7 +29,8 @@ export async function resolveSignIn(identity: SignInIdentity): Promise<UserProfi
       tx.update(userRef, { lastLoginAt: now(), ...(identity.picture ? { photoURL: identity.picture } : {}) });
       return true;
     }
-    if (!email) return false;
+    // Invitations are keyed by email, so only a provider-verified address may claim one.
+    if (!email || !identity.emailVerified) return false;
     const inviteRef = col("invitations").doc(email);
     const invite = await tx.get(inviteRef);
     if (!invite.exists || invite.get("acceptedAt")) return false;
