@@ -1,0 +1,52 @@
+"use client";
+
+import { AlignLeft, Clock } from "lucide-react";
+import { useWorkspace } from "@/components/shell/workspace";
+import { cn } from "@/components/ui/cn";
+import { Avatar } from "@/components/ui/icons";
+import { diffDays, formatDate } from "@/lib/dates";
+import type { Task } from "@/lib/domain";
+
+/** The small row under a card title: priority, due date, details, people. Renders nothing when there is nothing to say. */
+export function CardBadges({ task }: { task: Task }) {
+  const ws = useWorkspace();
+  const done = task.status === "completed";
+  const people = [task.assigneeId].flatMap((id) => ws.lookup.user(id) ?? []);
+  const project = ws.lookup.project(task.projectId);
+  const urgent = !done && (task.priority === "urgent" || task.priority === "high");
+  const days = task.dueDate ? diffDays(ws.today, task.dueDate) : null;
+  if (!urgent && !task.dueDate && !task.description && people.length === 0 && !project) return null;
+
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
+      {urgent && (
+        <span className={cn("rounded px-1.5 py-px font-medium", task.priority === "urgent" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
+          {task.priority === "urgent" ? "Urgent" : "High"}
+        </span>
+      )}
+      {task.dueDate && days !== null && (
+        <span
+          title={`Due ${formatDate(task.dueDate, "weekday")}`}
+          className={cn(
+            "tabular flex items-center gap-1 rounded px-1 py-px",
+            done ? "bg-accent-soft text-accent-text" : days < 0 ? "bg-danger-soft text-danger" : days <= 1 ? "bg-warning-soft text-warning" : "",
+          )}
+        >
+          <Clock className="size-3" />
+          {formatDate(task.dueDate)}
+        </span>
+      )}
+      {task.description && <AlignLeft className="size-3.5" aria-label="Has details" />}
+      {project && <span className="min-w-0 truncate">{project.name}</span>}
+      {people.length > 0 && (
+        <span className="ml-auto flex -space-x-1">
+          {people.map((u) => (
+            <span key={u.uid} title={u.displayName} className="rounded-full ring-2 ring-surface">
+              <Avatar name={u.displayName} photoURL={u.photoURL} />
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
