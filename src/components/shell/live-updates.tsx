@@ -10,10 +10,16 @@ export function LiveUpdates() {
     const source = new EventSource("/api/realtime");
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pending = false;
+    let dragging = false;
     const refresh = () => {
-      if (document.hidden) return void (pending = true);
+      if (document.hidden || dragging) return void (pending = true);
       clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 400);
+      timer = setTimeout(() => (dragging ? (pending = true) : router.refresh()), 400);
+    };
+    const onDragStart = () => (dragging = true);
+    const onDragEnd = () => {
+      dragging = false;
+      onVisible();
     };
     const onVisible = () => {
       if (!document.hidden && pending) {
@@ -23,7 +29,11 @@ export function LiveUpdates() {
     };
     source.onmessage = refresh;
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("board-drag-start", onDragStart);
+    window.addEventListener("board-drag-end", onDragEnd);
     return () => {
+      window.removeEventListener("board-drag-start", onDragStart);
+      window.removeEventListener("board-drag-end", onDragEnd);
       source.close();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
