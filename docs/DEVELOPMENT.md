@@ -52,7 +52,7 @@ Not yet done or tested against real services. Use a Google account the team keep
    ```
    It prints `Done: ...` on success and `grant-role: ...` with the reason on failure.
    The role is `member`, `executive` or `mentor` (default `mentor`). Someone has to be a mentor: only mentors change roles, remove access and manage subteams.
-10. **Admins (optional).** `ADMIN_EMAILS` in the host's environment, comma-separated, for example `ADMIN_EMAILS=you@crescentschool.org`. Admins keep their own role but also get the Admin page: they can invite anyone (mentors included) and rename people. They cannot change roles, remove access, manage subteams or read the audit log. A listed email can always sign in, even without a school account or invitation. Changing the list needs a redeploy or restart. Locally, put it in `.env.local`.
+10. **Admins (optional).** `ADMIN_EMAILS` in the host's environment, comma-separated, for example `ADMIN_EMAILS=you@crescentschool.org`. Admins keep their own role but also get the Admin page: they can invite anyone (mentors included), rename people, and remove or restore access for members. They cannot change roles, remove executives or mentors, manage subteams or read the audit log. A listed email can always sign in, even without a school account or invitation. Changing the list needs a redeploy or restart. Locally, put it in `.env.local`.
 
 ## Google Drive picker
 

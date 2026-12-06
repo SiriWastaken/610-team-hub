@@ -105,7 +105,19 @@ export function MembersPanel({ users }: { users: UserProfile[] }) {
               </p>
             </div>
             {u.uid === me.uid || !canManage ? (
-              <span className="text-sm text-fg-2">{ROLE_LABELS[u.role]}</span>
+              <>
+                <span className="text-sm text-fg-2">{ROLE_LABELS[u.role]}</span>
+                {u.uid !== me.uid && me.admin && u.role === "member" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={() => run(() => setUserDisabledAction(u.uid, !u.disabled), u.disabled ? "Access restored" : "Access removed")}
+                  >
+                    {u.disabled ? "Restore" : "Remove access"}
+                  </Button>
+                )}
+              </>
             ) : (
               <>
                 <Select

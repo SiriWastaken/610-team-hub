@@ -96,7 +96,11 @@ describe("renaming and ADMIN_EMAILS admins", () => {
     await createInvitation(admin, { email: "coach@example.test", role: "mentor" });
     await revokeInvitation(admin, "coach@example.test");
     await expect(changeRole(admin, { uid: member.uid, role: "executive" })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(setUserDisabled(admin, member.uid, true)).rejects.toBeInstanceOf(ForbiddenError);
+    await setUserDisabled(admin, member.uid, true);
+    expect((await db().doc(`users/${member.uid}`).get()).get("disabled")).toBe(true);
+    expect(await auditActions()).toContain("user.disable");
+    await expect(setUserDisabled(admin, mentor.uid, true)).rejects.toThrow(/members only/);
+    await expect(setUserDisabled({ ...member, admin: true }, exec.uid, true)).rejects.toThrow(/members only/);
     await expect(createSubteam(admin, sub)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(listAuditLog(admin)).rejects.toBeInstanceOf(ForbiddenError);
   });

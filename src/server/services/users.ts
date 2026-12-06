@@ -1,6 +1,6 @@
 import "server-only";
 import type { Actor, Invitation, UserProfile } from "@/lib/domain";
-import { assertCan } from "@/lib/permissions";
+import { assertCan, can, ForbiddenError } from "@/lib/permissions";
 import { invitationInput, parse, renameInput, roleChangeInput } from "@/lib/validation";
 import { isAdminEmail } from "../admins";
 import { col, toInvitation, toUser } from "../collections";
@@ -67,13 +67,16 @@ export async function changeRole(actor: Actor, raw: unknown): Promise<void> {
   });
 }
 
+/** Mentors can remove anyone else. ADMIN_EMAILS admins can remove (and restore) members only. */
 export async function setUserDisabled(actor: Actor, uid: string, disabled: boolean): Promise<void> {
-  assertCan(actor.role, "user:manage");
+  const mentor = can(actor.role, "user:manage");
+  if (!mentor && !actor.admin) throw new ForbiddenError();
   if (uid === actor.uid) throw new ConflictError("You cannot disable your own account.");
   const ref = col("users").doc(uid);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("User");
+    if (!mentor && snap.get("role") !== "member") throw new ForbiddenError("Admins can remove members only. Ask a mentor.");
     tx.update(ref, { disabled });
     audit(tx, actor, disabled ? "user.disable" : "user.enable", "user", uid, `${disabled ? "Removed" : "Restored"} access for ${snap.get("displayName")}`);
   });

@@ -31,7 +31,7 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role or disable themselves.
 - Roles only come from mentors (role changes, invitations), admins (invitations only), or the `grant-role` script (`scripts/grant-role.mts`) run with Admin credentials.
-- Admins are the emails in the server-only `ADMIN_EMAILS` variable. They get `invitation:manage` and `user:rename` on top of their role (`ADMIN_EXTRAS` in `src/lib/permissions.ts`), nothing else. Because they can invite a mentor, anyone who controls the server environment can effectively make mentors; keep that list short.
+- Admins are the emails in the server-only `ADMIN_EMAILS` variable. They get `invitation:manage` and `user:rename` on top of their role (`ADMIN_EXTRAS` in `src/lib/permissions.ts`), and `setUserDisabled` lets them remove or restore access for accounts whose role is member, nothing else. Because they can invite a mentor, anyone who controls the server environment can effectively make mentors; keep that list short.
 - Because nobody can demote or disable themselves, the team always keeps at least one active mentor.
 
 All writes are validated with zod schemas (`src/lib/validation.ts`). Destructive and administrative actions (task and project deletion, subteam changes, role, user and invitation changes, Discord sends) are recorded in `auditLogs` in the same batch. Routine edits are not.
