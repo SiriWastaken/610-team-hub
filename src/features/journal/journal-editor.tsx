@@ -208,7 +208,7 @@ export function JournalEditor({
             aria-label="Entry date"
             value={doc.date}
             onChange={(e) => e.target.value && setDoc((d) => ({ ...d, date: e.target.value }))}
-            className="rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover"
+            className="rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover focus-visible:bg-hover"
           />
         ) : (
           <span>{formatDate(entry.date, "long")}</span>

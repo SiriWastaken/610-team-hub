@@ -98,7 +98,7 @@ export function DiscordShareButton({ subteamId, subteamName }: { subteamId: stri
             value={preview.text}
             aria-label="Summary preview"
             rows={14}
-            className="w-full resize-none rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-fg-2 outline-none"
+            className="w-full resize-none rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-fg-2 outline-none focus:border-accent"
           />
         )}
       </Dialog>

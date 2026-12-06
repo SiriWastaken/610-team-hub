@@ -157,10 +157,13 @@ body {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-  border-radius: 4px;
+/* In the base layer so a utility such as focus-visible:outline-none can opt a borderless text field out. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    border-radius: 4px;
+  }
 }
 
 dialog::backdrop {
