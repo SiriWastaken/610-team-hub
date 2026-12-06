@@ -19,7 +19,8 @@ export async function GET(request: Request) {
           cleanup();
         }
       };
-      send("retry: 3000\n\n");
+      // The padding gets past proxies and tunnels that hold back the first couple of kilobytes of a response.
+      send(`:${" ".repeat(2048)}\nretry: 3000\n\n`);
       const unsubscribe = subscribe((name) => send(`data: ${name}\n\n`));
       // Comments keep proxies from closing an idle connection.
       const heartbeat = setInterval(() => send(": ping\n\n"), 25_000);
@@ -40,6 +41,11 @@ export async function GET(request: Request) {
     },
   });
   return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" },
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
   });
 }

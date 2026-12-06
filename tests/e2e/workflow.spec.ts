@@ -283,6 +283,10 @@ test("changes appear on other people's open pages without a refresh", async ({ p
   await login(page, "member");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
+  // A second tab of the same person: only one tab holds the live stream and passes changes on.
+  const secondTab = await page.context().newPage();
+  await secondTab.goto("/subteams/programming");
+  await expect(secondTab.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
 
   const exec = await browser.newPage();
   await login(exec, "exec");
@@ -292,6 +296,11 @@ test("changes appear on other people's open pages without a refresh", async ({ p
   await exec.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
   await expect(exec.getByRole("dialog").getByLabel("Title")).toHaveValue("Tune shooter feedforward");
   await expect(page.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible({ timeout: 10_000 });
+  // Background tabs catch up as soon as they are looked at.
+  await secondTab.bringToFront();
+  await expect(secondTab.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible({ timeout: 10_000 });
+  await page.bringToFront();
+  await secondTab.close();
 
   // Comments show up on a card someone else has open.
   await page.getByRole("button", { name: "Tune shooter feedforward" }).click();
