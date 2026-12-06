@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="58 21 1100 1100">
-  <!-- Team 610 digits from public/team-610-logo.svg on the team green. -->
-  <rect x="58" y="21" width="1100" height="1100" rx="220" fill="#1d7a46"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="158 121 900 900" role="img" aria-label="610">
+  <!-- The white "610" from the designer's docs/assets/610-logo-vector.svg, without the maple leaf, the green shading or the tile, on a transparent background. The counters of the 6 and the 0 are cut out as holes. -->
   <g transform="translate(60 275)" fill="#fff" fill-rule="evenodd">
     <path d="M 234 67.5 L 443 67.5 L 443 185.5 L 255 185.5 L 255 250.5 L 443 250.5 L 443 448.5 L 373 524.5 L 137 524.5 L 137 218.5 L 234 67.5 Z M 255 326.5 L 255 421.5 L 335 421.5 L 335 326.5 L 255 326.5 Z"/>
     <path d="M 481 67.5 L 481 524.5 L 615 524.5 L 615 67.5 L 481 67.5 Z"/>
