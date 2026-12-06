@@ -64,7 +64,7 @@ Optional. Without these keys the card still takes pasted Drive links. Everything
 4. **API key.** Credentials, Create credentials, API key. Restrict it: Application restrictions, Websites, your production URL and `http://localhost:3000/*`; API restrictions, Google Picker API only. It goes in `NEXT_PUBLIC_GOOGLE_API_KEY`.
 5. **Project number.** Firebase Project settings, General, Project number. It goes in `NEXT_PUBLIC_GOOGLE_APP_ID`.
 
-All three are public values (they reach the browser). With them set, cards get a **Google Drive** button next to **Link**. Picking opens Google's chooser; the chosen files are attached as Drive links. Untested against real Google: it needs these keys.
+All three are public values (they reach the browser). With them set, cards get a **Google Drive** button next to **Link**. Picking opens Google's chooser, with a tab for My Drive and one for the team's shared drives; the chosen files are attached as Drive links. Shared drive files appear for anyone who is a member of that shared drive in Google. Untested against real Google: it needs these keys.
 
 ## Discord
 

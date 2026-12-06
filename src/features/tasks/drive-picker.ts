@@ -78,6 +78,8 @@ export async function pickDriveFiles(email: string): Promise<PickedFile[]> {
   return new Promise((resolve) => {
     new picker.PickerBuilder()
       .addView(new picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(true))
+      // The team's shared drives get their own tab.
+      .addView(new picker.DocsView().setEnableDrives(true).setIncludeFolders(true).setSelectFolderEnabled(true))
       .enableFeature(picker.Feature.MULTISELECT_ENABLED)
       .setOAuthToken(oauth)
       .setDeveloperKey(API_KEY)
