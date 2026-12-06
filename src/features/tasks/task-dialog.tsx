@@ -31,6 +31,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Avatar, StatusIcon, SubteamDot } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { checkOff } from "@/lib/board";
+import { drivePickerEnabled, pickDriveFiles, preloadDrivePicker } from "./drive-picker";
 import { formatTimestamp } from "@/lib/dates";
 import {
   PRIORITY_LABELS,
@@ -146,6 +147,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   const toast = useToast();
   const canEdit = useCan("task:write");
   const canJoin = useCan("task:join");
+  const { openTask } = useTaskDialog();
   const [, startTransition] = useTransition();
   const [task, apply] = useOptimistic(serverTask, (t, p: Patch) => ({ ...t, ...p }));
   const subteam = ws.lookup.subteam(task.subteamId);
@@ -160,6 +162,26 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
         resolve(r.ok);
       }),
     );
+  // The picker draws outside this modal, where the page is inert, so the card steps aside and reopens after.
+  const pickDrive = async () => {
+    onClose();
+    try {
+      for (const f of await pickDriveFiles(ws.me.email)) {
+        const r = await addAttachmentAction(task.id, { url: f.url, title: f.name });
+        if (!r.ok) {
+          toast(r.error, "error");
+          break;
+        }
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message) toast(e.message, "error");
+    }
+    openTask(task.id);
+  };
+  useEffect(() => {
+    if (drivePickerEnabled && canEdit) preloadDrivePicker().catch(() => {});
+  }, [canEdit]);
+
   const toggleDone = () => {
     const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
     save({ status }, () => setTaskStatusAction(task.id, status, order));
@@ -193,7 +215,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             onJoin={canJoin ? () => save({ assigneeIds: [...task.assigneeIds, ws.me.uid] }, () => joinTaskAction(task.id)) : undefined}
           />
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
-          <Attachments task={task} canEdit={canEdit} />
+          <Attachments task={task} canEdit={canEdit} onPickDrive={drivePickerEnabled && canEdit ? pickDrive : undefined} />
           <Comments task={task} />
         </div>
 
@@ -462,7 +484,7 @@ function Description({ value, canEdit, onSave }: { value: string; canEdit: boole
   );
 }
 
-function Attachments({ task, canEdit }: { task: Task; canEdit: boolean }) {
+function Attachments({ task, canEdit, onPickDrive }: { task: Task; canEdit: boolean; onPickDrive?: () => void }) {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
@@ -488,10 +510,18 @@ function Attachments({ task, canEdit }: { task: Task; canEdit: boolean }) {
         action={
           canEdit &&
           !adding && (
-            <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
-              <Plus />
-              Add
-            </Button>
+            <span className="flex gap-1">
+              {onPickDrive && (
+                <Button variant="ghost" size="sm" onClick={onPickDrive}>
+                  <FileText />
+                  Google Drive
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+                <Plus />
+                {onPickDrive ? "Link" : "Add"}
+              </Button>
+            </span>
           )
         }
       >

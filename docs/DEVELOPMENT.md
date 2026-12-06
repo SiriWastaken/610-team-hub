@@ -35,19 +35,33 @@ Sign in at http://localhost:3000 with the admin username and password, or click 
 
 ## Production deployment
 
-Not yet done or tested against real services. Steps:
+Not yet done or tested against real services. Use a Google account the team keeps after you graduate: a team Gmail that mentors also hold is best, a personal account is fine. Do not use a crescentschool.org account; it is deleted at graduation and the project goes with it. Add a mentor as a second Owner (step 2) either way.
 
-1. **Firebase project.** Create one at console.firebase.google.com. Enable Firestore (Native mode) and Authentication.
-2. **Google sign-in.** Authentication, Sign-in method, enable Google. Under Settings, Authorized domains, add your production domain.
-3. **Web app config.** Project settings, Your apps, add a Web app. Copy its values into `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`. These are public identifiers, not secrets.
-4. **Server credentials.** Set `GCLOUD_PROJECT` to the project ID. On Google Cloud (Cloud Run, App Hosting) the default service account works with no key. Elsewhere (Vercel, a VPS), create a service account key (Project settings, Service accounts) and put the JSON on one line in `FIREBASE_SERVICE_ACCOUNT_KEY`. Keep it secret.
-5. **Rules.** `npx firebase deploy --only firestore:rules,firestore:indexes --project <project-id>`
-6. **Host.** Any Node host that runs `npm run build && npm start`. Set the variables above in the host's environment, not in a committed file. Do **not** set any `FIREBASE_*_EMULATOR_HOST`: if one is present, every request fails with a 500 and the log says why. `DEV_ADMIN_*` is ignored in production and can be left unset.
-7. **First mentor.** With the service account available locally:
+1. **Firebase project.** Signed in with that account, open console.firebase.google.com, Create a project (Google Analytics is not needed). The free Spark plan is enough for Firestore and sign-in.
+2. **Second owner.** Project settings, Users and permissions, Add member, a mentor's email, role Owner.
+3. **Firestore.** Build, Firestore Database, Create database, production mode, a region near Toronto (for example `northamerica-northeast2`). The region cannot be changed later.
+4. **Google sign-in.** Build, Authentication, Get started, Sign-in method, Google, Enable, pick the support email, Save. Under Settings, Authorized domains, add your production domain once you have one. Who may sign in is decided by Team Hub, not by Firebase: verified `@crescentschool.org` accounts join as members, and anyone else (a mentor's personal Gmail) needs an invitation from a mentor in Admin.
+5. **Web app config.** Project settings, General, Your apps, the `</>` icon, register a Web app (no Firebase Hosting needed). Copy `apiKey`, `authDomain`, `projectId` and `appId` into `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`. These are public identifiers, not secrets.
+6. **Server credentials.** Set `GCLOUD_PROJECT` to the project ID. On Google Cloud (Cloud Run, App Hosting) the default service account works with no key. Elsewhere (Vercel, a VPS), Project settings, Service accounts, Generate new private key, and put the JSON on one line in `FIREBASE_SERVICE_ACCOUNT_KEY`. Keep it secret; never commit it.
+7. **Rules.** `npx firebase deploy --only firestore:rules,firestore:indexes --project <project-id>`
+8. **Host.** Any Node host that runs `npm run build && npm start`. Set the variables above in the host's environment, not in a committed file. Do **not** set any `FIREBASE_*_EMULATOR_HOST`: if one is present, every request fails with a 500 and the log says why. `DEV_ADMIN_*` is ignored in production and can be left unset.
+9. **First mentor.** With the service account key available locally:
    ```bash
    FIREBASE_SERVICE_ACCOUNT_KEY='...' GCLOUD_PROJECT=<project-id> node scripts/grant-mentor.ts you@example.com
    ```
-   Then sign in with that Google account. From the Admin page, that mentor invites everyone else and creates subteams.
+   Then sign in with that Google account. From the Admin page, that mentor promotes executives, invites mentors who have no school account, and creates subteams.
+
+## Google Drive picker
+
+Optional. Without these keys the card still takes pasted Drive links. Everything happens in the Google Cloud project that Firebase created (console.cloud.google.com, pick the same project):
+
+1. **Turn on the APIs.** APIs and Services, Library: enable **Google Picker API** and **Google Drive API**.
+2. **OAuth consent screen.** APIs and Services, OAuth consent screen (Google Auth Platform). Firebase may already have set one up for sign-in. Audience **External**, add the scope `.../auth/drive.file`, and publish the app. `drive.file` lets Team Hub see only the files someone picks, and Google does not require a security review for it.
+3. **OAuth client.** APIs and Services, Credentials. Open **Web client (auto created by Google Service)**, the one Firebase sign-in uses. Under Authorized JavaScript origins add your production URL and `http://localhost:3000`. Its client ID goes in `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+4. **API key.** Credentials, Create credentials, API key. Restrict it: Application restrictions, Websites, your production URL and `http://localhost:3000/*`; API restrictions, Google Picker API only. It goes in `NEXT_PUBLIC_GOOGLE_API_KEY`.
+5. **Project number.** Firebase Project settings, General, Project number. It goes in `NEXT_PUBLIC_GOOGLE_APP_ID`.
+
+All three are public values (they reach the browser). With them set, cards get a **Google Drive** button next to **Link**. Picking opens Google's chooser; the chosen files are attached as Drive links. Untested against real Google: it needs these keys.
 
 ## Discord
 
