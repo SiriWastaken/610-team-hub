@@ -30,7 +30,7 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role or disable themselves.
-- Roles only come from mentors (role changes, invitations), admins (invitations only), or the `grant-role` script run with Admin credentials.
+- Roles only come from mentors (role changes, invitations), admins (invitations only), or the `grant-role` script (`scripts/grant-role.mts`) run with Admin credentials.
 - Admins are the emails in the server-only `ADMIN_EMAILS` variable. They get `invitation:manage` and `user:rename` on top of their role (`ADMIN_EXTRAS` in `src/lib/permissions.ts`), nothing else. Because they can invite a mentor, anyone who controls the server environment can effectively make mentors; keep that list short.
 - Because nobody can demote or disable themselves, the team always keeps at least one active mentor.
 

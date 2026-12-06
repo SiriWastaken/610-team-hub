@@ -45,11 +45,12 @@ Not yet done or tested against real services. Use a Google account the team keep
 6. **Server credentials.** Set `GCLOUD_PROJECT` to the project ID. On Google Cloud (Cloud Run, App Hosting) the default service account works with no key. Elsewhere (Vercel, a VPS), Project settings, Service accounts, Generate new private key, and put the JSON on one line in `FIREBASE_SERVICE_ACCOUNT_KEY`. Keep it secret; never commit it.
 7. **Rules.** `npx firebase deploy --only firestore:rules,firestore:indexes --project <project-id>`
 8. **Host.** Any Node host that runs `npm run build && npm start`. Set the variables above in the host's environment, not in a committed file. Do **not** set any `FIREBASE_*_EMULATOR_HOST`: if one is present, every request fails with a 500 and the log says why. `DEV_ADMIN_*` is ignored in production and can be left unset.
-9. **First roles.** With the service account key available locally, set roles before or after people sign in:
+9. **First roles.** With `GCLOUD_PROJECT` and `FIREBASE_SERVICE_ACCOUNT_KEY` in `.env.local` (or the environment), set roles before or after people sign in:
    ```bash
-   FIREBASE_SERVICE_ACCOUNT_KEY='...' GCLOUD_PROJECT=<project-id> node scripts/grant-role.ts you@crescentschool.org executive
-   FIREBASE_SERVICE_ACCOUNT_KEY='...' GCLOUD_PROJECT=<project-id> node scripts/grant-role.ts a.mentor@gmail.com mentor
+   node scripts/grant-role.mts you@crescentschool.org executive
+   node scripts/grant-role.mts a.mentor@gmail.com mentor
    ```
+   It prints `Done: ...` on success and `grant-role: ...` with the reason on failure.
    The role is `member`, `executive` or `mentor` (default `mentor`). Someone has to be a mentor: only mentors change roles, remove access and manage subteams.
 10. **Admins (optional).** `ADMIN_EMAILS` in the host's environment, comma-separated, for example `ADMIN_EMAILS=you@crescentschool.org`. Admins keep their own role but also get the Admin page: they can invite anyone (mentors included) and rename people. They cannot change roles, remove access, manage subteams or read the audit log. A listed email can always sign in, even without a school account or invitation. Changing the list needs a redeploy or restart. Locally, put it in `.env.local`.
 
@@ -93,4 +94,4 @@ Delivery has only been tested with a mocked Discord API.
 - Interface copy: sentence case, no em dashes, no emoji. Icons from `lucide-react`.
 - Run `npm run lint && npm run typecheck && npm test` before committing.
 
-The `grant-role` script has been tested against the Firestore emulator, not a real project.
+The `grant-role` script (`scripts/grant-role.mts`) refuses to run against the emulator; it has been run once against the real project.
