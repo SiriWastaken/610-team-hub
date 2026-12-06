@@ -49,9 +49,18 @@ Deleting a subteam (mentor only, requires typing its name) deletes its tasks.
 | status | `not_started` \| `in_progress` \| `blocked` \| `completed` | `completedAt` set when completed |
 | priority | `low` \| `medium` \| `high` \| `urgent` | |
 | startDate, dueDate | date string or null | start must not be after due |
-| projectId, assigneeId | string or null | |
+| projectId | string or null | |
+| assigneeIds | string[] | members on the card (at most 10, must exist). Older documents with a single `assigneeId` are read as a one-item list and converted on their next member change |
+| order | number | position in its board column; new cards get `Date.now()`, inserts take the midpoint of their neighbours |
+| attachments | `{ id, url, title, kind, addedBy, addedAt }[]` | links only (http or https, at most 20); `kind` is `drive` for drive.google.com and docs.google.com |
+| commentCount | number | kept in step with the `comments` subcollection, so open cards refresh when someone comments |
 | dependsOn | string[] | task IDs (at most 20, must exist); a task cannot depend on itself; drawn as arrows on the timeline |
 | createdBy, updatedBy | uid | |
+
+Edits save only the fields that changed, inside a transaction, and the merged task is validated as a whole. Two people editing different fields of the same card never overwrite each other.
+
+### `tasks/{id}/comments/{id}`
+`authorId`, `body` (plain text, at most 5000 characters), `createdAt`. Any active user can comment; the author or a mentor can delete. Deleting a task deletes its comments.
 
 ### `events/{id}`
 `title`, `description`, `type` (`competition`, `meeting`, `build`, `outreach`, `other`), `startDate`, `endDate`, `startTime` (`HH:MM` or null for all day), `location`, `subteamId` (or null for team-wide), `createdBy`.
@@ -67,4 +76,4 @@ Created by the seed script. Reserved for team-wide settings.
 
 ## Rules
 
-`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events`, `journal` and `settings`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.
+`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events`, `journal` and `settings`; comments have no client access at all, they are read through the server; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.

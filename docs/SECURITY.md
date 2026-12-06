@@ -20,10 +20,11 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 
 | Permission | Minimum role |
 | --- | --- |
+| `comment:write` | member |
 | `task:write`, `project:write`, `event:write`, `journal:write`, `discord:send` | executive |
-| `subteam:manage`, `subteam:delete`, `user:manage`, `invitation:manage`, `audit:read` | mentor |
+| `subteam:manage`, `subteam:delete`, `user:manage`, `invitation:manage`, `audit:read`, `comment:moderate` | mentor |
 
-"Write" includes delete. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
+"Write" includes delete. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
 
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role or disable themselves.
