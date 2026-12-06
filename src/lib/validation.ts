@@ -78,6 +78,8 @@ export const journalInput = z.object({
   body: text(100_000).default(""),
 });
 export type JournalInput = z.infer<typeof journalInput>;
+/** An autosave carries the version it started from, so the server can merge in anyone else's edits. */
+export const journalUpdate = journalInput.extend({ base: journalInput.optional() });
 
 export const subteamInput = z.object({
   name: required("Name", 60),

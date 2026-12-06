@@ -25,6 +25,12 @@ describe("journal persistence", () => {
     expect(await getJournalEntry(exec, b.id)).toMatchObject({ title: "Day 3", body: "Prototype intake.", authorId: exec.uid });
     expect((await listJournalEntries(exec)).map((e) => e.id)).toEqual([b.id, a.id]);
     await expect(updateJournalEntry(member, a.id, { date: "2027-01-09", title: "x", body: "" })).rejects.toBeInstanceOf(ForbiddenError);
+    // Two people saving from the same starting text both keep their edits.
+    const start = { date: "2027-01-09", title: "Kickoff", body: "Game reveal.\nStrategy.\nBuild plan." };
+    await updateJournalEntry(exec, a.id, start);
+    await updateJournalEntry(exec, a.id, { ...start, body: "Game reveal: rapid react.\nStrategy.\nBuild plan.", base: start });
+    const merged = await updateJournalEntry(exec, a.id, { ...start, title: "Kickoff day", body: "Game reveal.\nStrategy.\nBuild plan: swerve.", base: start });
+    expect(merged).toMatchObject({ title: "Kickoff day", body: "Game reveal: rapid react.\nStrategy.\nBuild plan: swerve." });
     await deleteJournalEntry(exec, a.id);
     expect((await db().collection("journal").get()).size).toBe(1);
   });

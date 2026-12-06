@@ -1,8 +1,10 @@
 import "server-only";
 import type { Actor, JournalEntry } from "@/lib/domain";
 import { assertCan } from "@/lib/permissions";
-import { journalInput, parse } from "@/lib/validation";
+import { mergeField, mergeText } from "@/lib/merge";
+import { journalInput, journalUpdate, parse } from "@/lib/validation";
 import { col, toJournal } from "../collections";
+import { db } from "../firebase-admin";
 import { NotFoundError, now } from "./common";
 
 export async function createJournalEntry(actor: Actor, raw: unknown): Promise<JournalEntry> {
@@ -13,14 +15,33 @@ export async function createJournalEntry(actor: Actor, raw: unknown): Promise<Jo
   return toJournal(await ref.get());
 }
 
-/** Called by the editor's autosave, so it returns the server's updatedAt for the "Saved" indicator. */
-export async function updateJournalEntry(actor: Actor, entryId: string, raw: unknown): Promise<number> {
+/**
+ * Called by the editor's autosave. If someone else saved since `base`, their edits are merged with these
+ * inside a transaction, so neither person's writing is lost. Returns what was stored.
+ */
+export async function updateJournalEntry(
+  actor: Actor,
+  entryId: string,
+  raw: unknown,
+): Promise<Pick<JournalEntry, "date" | "title" | "body" | "updatedAt">> {
   assertCan(actor.role, "journal:write", actor.admin);
-  const input = parse(journalInput, raw);
+  const { base, ...mine } = parse(journalUpdate, raw);
   const ref = col("journal").doc(entryId);
-  if (!(await ref.get()).exists) throw new NotFoundError("Journal entry");
-  await ref.update({ ...input, updatedBy: actor.uid, updatedAt: now() });
-  return toJournal(await ref.get()).updatedAt;
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Journal entry");
+    const theirs = toJournal(snap);
+    const from = base ?? theirs;
+    tx.update(ref, {
+      date: mergeField(from.date, mine.date, theirs.date),
+      title: mergeField(from.title, mine.title, theirs.title),
+      body: mergeText(from.body, mine.body, theirs.body),
+      updatedBy: actor.uid,
+      updatedAt: now(),
+    });
+  });
+  const { date, title, body, updatedAt } = toJournal(await ref.get());
+  return { date, title, body, updatedAt };
 }
 
 export async function deleteJournalEntry(actor: Actor, entryId: string): Promise<void> {
