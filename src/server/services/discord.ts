@@ -25,13 +25,26 @@ export class DiscordError extends Error {
   }
 }
 
+/** Longest Discord `retry_after` worth waiting for; same limits as the scouting bot's REST client. */
+const MAX_RETRY_WAIT_MS = 5000;
+
+/** One request with at most one retry (after a short 429 `retry_after`, a 5xx, or a network error). */
 async function post(url: string, headers: Record<string, string>, content: string, fetchImpl: typeof fetch) {
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    // Never ping @everyone or roles from an automated summary.
-    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-  });
+  const request = () =>
+    fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      // Never ping @everyone or roles from an automated summary.
+      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+  let res = await request();
+  const wait = !res ? 500 : res.status === 429 ? Number(res.headers.get("retry-after") ?? NaN) * 1000 : res.status >= 500 ? 500 : null;
+  if (wait !== null && wait >= 0 && wait <= MAX_RETRY_WAIT_MS) {
+    await new Promise((r) => setTimeout(r, wait));
+    res = await request();
+  }
+  if (!res) throw new DiscordError("Could not reach Discord. Check the connection and try again.");
   if (!res.ok) {
     const hint =
       res.status === 401 ? "the bot token was rejected" :

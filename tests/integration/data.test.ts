@@ -75,6 +75,19 @@ describe("discord delivery", () => {
     vi.unstubAllEnvs();
   });
 
+  it("retries once after a short rate limit or server error", async () => {
+    vi.stubEnv("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/1/abc");
+    const limited = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 429, headers: { "retry-after": "0.01" } }))
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+    await sendSubteamSummary(exec, "programming", limited as unknown as typeof fetch);
+    expect(limited).toHaveBeenCalledTimes(2);
+    const down = vi.fn(async () => new Response("", { status: 503 }));
+    await expect(sendSubteamSummary(exec, "programming", down as unknown as typeof fetch)).rejects.toThrow(/503/);
+    expect(down).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
+  });
+
   it("says so when nothing is configured", async () => {
     vi.stubEnv("DISCORD_BOT_TOKEN", "");
     vi.stubEnv("DISCORD_WEBHOOK_URL", "");
