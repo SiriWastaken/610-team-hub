@@ -1,0 +1,60 @@
+# Security
+
+## Authentication
+
+1. The browser signs in with Google through the Firebase Auth client SDK (in-memory persistence, nothing stored in the browser).
+2. It sends the fresh ID token to `POST /api/auth/session` (same-origin check).
+3. The server verifies the token, rejects it if the sign-in is more than 5 minutes old, and calls `resolveSignIn`:
+   - an existing, non-disabled user is let in;
+   - otherwise there must be an invitation for that email **and** Google must report the email as verified; the profile is created with the invited role;
+   - anyone else is refused.
+4. The server sets an httpOnly, `SameSite=Lax`, 5-day `__session` cookie (`Secure` in production) from `createSessionCookie`.
+
+Every page calls `requireUser()` and every server action calls `requireActor()`. Both verify the session cookie with the Admin SDK and load the user's role from Firestore on each request, so a role change or a disabled account takes effect on the next request (the `disabled` flag is checked on every request; disabling also revokes the user's Firebase refresh tokens). `proxy.ts` only redirects requests without a cookie to `/login`; it is a convenience, not the security check.
+
+Signing out (`DELETE /api/auth/session`) clears the cookie in that browser. It does not invalidate a copied cookie; that cookie stays valid until it expires (5 days) or the user is disabled.
+
+## Authorization
+
+Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/permissions.ts`:
+
+| Permission | Minimum role |
+| --- | --- |
+| `task:write`, `project:write`, `event:write`, `journal:write`, `discord:send` | executive |
+| `subteam:manage`, `subteam:delete`, `user:manage`, `invitation:manage`, `audit:read` | mentor |
+
+"Write" includes delete. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
+
+Privilege rules enforced in `src/server/services/users.ts`:
+- Nobody can change their own role or disable themselves.
+- Roles only come from mentors (role changes, invitations) or the `grant-mentor` script run with Admin credentials.
+- Because nobody can demote or disable themselves, the team always keeps at least one active mentor.
+
+All writes are validated with zod schemas (`src/lib/validation.ts`). Destructive and administrative actions (task and project deletion, subteam changes, role, user and invitation changes, Discord sends) are recorded in `auditLogs` in the same batch. Routine edits are not.
+
+## Firestore rules
+
+The browser never writes to Firestore, and `firestore.rules` denies all client writes. Reads are limited to active users, and invitations and audit logs to mentors. See [DATABASE.md](DATABASE.md#rules).
+
+## The local testing account
+
+For local development there is a username and password account (`admin` by default) with the mentor role.
+
+- The username and password live only in `.env.local`, which is gitignored. They are never in source code and never sent to the browser.
+- `npm run seed` creates the account (`admin@teamhub-dev.test`) in the **Auth emulator** only. The script refuses to run unless both emulator hosts are set.
+- The sign-in route `POST /api/auth/dev-login` returns 404 unless `NODE_ENV` is not `production` **and** `FIREBASE_AUTH_EMULATOR_HOST` is set. The login form only shows the username field under the same condition. The password is checked by the emulator, not compared in app code.
+- Emulator settings live in `.env.development.local`, which Next.js loads only for `next dev`, so `next build` and `next start` never see them.
+- As a final guard, `src/instrumentation.ts` stops a production server at boot if any `FIREBASE_*_EMULATOR_HOST` variable is set, since the Admin SDK accepts unsigned tokens in emulator mode.
+
+Verified: a production build returns 404 for the dev login route, and a production server started with an emulator host set fails with "Firebase emulator hosts are set in a production build".
+
+## Discord
+
+The bot token and webhook URL are server-only environment variables. They are never sent to the browser; the preview action returns only which delivery path is configured. Messages are sent with `allowed_mentions: { parse: [] }`, so task text cannot ping `@everyone` or roles.
+
+## Known gaps
+
+- `npm audit` reports high-severity advisories in `@grpc/grpc-js` pulled in by the `firebase` client package's Firestore module. Team Hub's browser code imports only `firebase/app` and `firebase/auth`, so that code is not shipped or run, but the advisories will stay until the Firebase SDK updates its dependency.
+- There is no rate limiting on the auth endpoints beyond what Firebase applies.
+- No Content Security Policy header is set yet.
+- Sign-out does not revoke the session server-side (see above).

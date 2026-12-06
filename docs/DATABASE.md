@@ -1,0 +1,70 @@
+# Database
+
+Firestore, accessed only through the Admin SDK on the server. Types live in `src/lib/domain.ts`; document mappers in `src/server/collections.ts`. No composite indexes are needed (`firestore.indexes.json` is empty) because queries filter on single fields and sort in memory.
+
+Conventions: `createdAt`, `updatedAt`, `completedAt`, `acceptedAt`, `lastLoginAt` are Firestore Timestamps (converted to epoch ms when read). Calendar dates are `YYYY-MM-DD` strings in America/Toronto.
+
+## Collections
+
+### `users/{uid}`
+Firebase Auth UID as the document ID.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| email | string | lowercase |
+| displayName | string | from Google |
+| photoURL | string or null | |
+| role | `member` \| `executive` \| `mentor` | |
+| disabled | boolean | disabled users cannot sign in or load pages |
+| createdAt, lastLoginAt | timestamp | |
+
+### `invitations/{email}`
+Document ID is the lowercased email. Sign-in creates the user profile from the invitation and sets `acceptedAt`.
+
+| Field | Type |
+| --- | --- |
+| email | string |
+| role | role |
+| invitedBy | uid |
+| createdAt, acceptedAt | timestamp |
+
+### `subteams/{id}`
+| Field | Type | Notes |
+| --- | --- | --- |
+| name, description | string | |
+| color | `green` \| `blue` \| `amber` \| `violet` \| `rose` \| `teal` \| `orange` \| `slate` | maps to `--sub-*` CSS variables |
+| discordChannelId | string or null | Discord channel for bot delivery |
+| order | number | sidebar order |
+
+Deleting a subteam (mentor only, requires typing its name) deletes its tasks.
+
+### `projects/{id}`
+`name`, `description`, `subteamId` (or null for team-wide), `archived`, `createdBy`. Deleting a project keeps its tasks and clears their `projectId`.
+
+### `tasks/{id}`
+| Field | Type | Notes |
+| --- | --- | --- |
+| title, description | string | |
+| subteamId | string | required |
+| status | `not_started` \| `in_progress` \| `blocked` \| `completed` | `completedAt` set when completed |
+| priority | `low` \| `medium` \| `high` \| `urgent` | |
+| startDate, dueDate | date string or null | start must not be after due |
+| projectId, assigneeId | string or null | |
+| dependsOn | string[] | task IDs (at most 20, must exist); a task cannot depend on itself; drawn as arrows on the timeline |
+| createdBy, updatedBy | uid | |
+
+### `events/{id}`
+`title`, `description`, `type` (`competition`, `meeting`, `build`, `outreach`, `other`), `startDate`, `endDate`, `startTime` (`HH:MM` or null for all day), `location`, `subteamId` (or null for team-wide), `createdBy`.
+
+### `journal/{id}`
+`date`, `title`, `body` (plain text), `authorId`, `updatedBy`.
+
+### `auditLogs/{id}`
+Written in the same batch as the change it records, for destructive and administrative actions: task and project deletion, subteam changes, role, user and invitation changes, and Discord sends. `action` (for example `task.delete`, `user.role`), `actorId`, `actorName`, `targetType`, `targetId`, `summary`, `createdAt`. Readable by mentors only.
+
+### `settings/app`
+Created by the seed script. Reserved for team-wide settings.
+
+## Rules
+
+`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events`, `journal` and `settings`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.

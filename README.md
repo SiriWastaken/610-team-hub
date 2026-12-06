@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Team Hub
 
-## Getting Started
+Project management for FRC Team 610, the Crescent Coyotes. Subteam task boards, a timeline (Gantt) view, a team calendar, a daily build journal, and Discord summaries, behind Google sign-in with three roles.
 
-First, run the development server:
+Built with Next.js (App Router), TypeScript, Tailwind, Firebase Auth and Firestore.
+
+## Quick start (local, no Firebase account needed)
+
+Requirements: Node 22 or later, Java 21 or later (for the Firebase emulators).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+DEV_ADMIN_PASSWORD='pick-a-password' npm run setup # creates .env.local and .env.development.local
+npm run dev       # starts the Auth and Firestore emulators, seeds the admin account, starts Next.js
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and sign in with the local testing account (username `admin`, the password you put in `.env.local`). It is a mentor, so every feature is available. "Continue with Google" also works locally: the Auth emulator shows a fake Google account picker.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Emulator data is saved to `.emulator-data/` when `npm run dev` exits and restored next time. The emulator UI is at http://localhost:4000.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Roles
 
-## Learn More
+| Role | Can do |
+| --- | --- |
+| Member | View everything |
+| Executive | Create, edit and delete tasks, projects, events and journal entries; send Discord summaries |
+| Mentor | Everything executives can do, plus manage users, roles, invitations and subteams |
 
-To learn more about Next.js, take a look at the following resources:
+Nobody can join without an invitation, and nobody can change their own role. See [docs/SECURITY.md](docs/SECURITY.md).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Emulators, seed, and Next.js dev server |
+| `npm run dev:next` | Next.js only, when emulators are already running (`npm run emulators`) |
+| `npm run seed` | Create the local admin account in the running emulators |
+| `npm run lint` / `npm run typecheck` | ESLint and `tsc --noEmit` |
+| `npm test` | Unit tests |
+| `npm run test:emulator` | Integration and Firestore rules tests against throwaway emulators |
+| `npm run test:e2e` | Playwright, desktop and phone |
+| `npm run build` / `npm start` | Production build and server |
 
-## Deploy on Vercel
+## Documentation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup details, testing, production deployment, Discord setup
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organized and how a request flows
+- [docs/DATABASE.md](docs/DATABASE.md): Firestore collections and fields
+- [docs/SECURITY.md](docs/SECURITY.md): authentication, authorization, and the local testing account
+- [AGENTS.md](AGENTS.md): conventions for AI coding agents
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Known limitations
+
+- Production deployment, real Google OAuth and real Discord delivery have not been tested against live services yet. See the checklist in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#production-deployment).
+- Pages read the whole team's data on each request. That is fine for one team (hundreds of tasks); it would need pagination for thousands.
+- No real-time updates: other people's changes appear on navigation or refresh.
+- The journal is plain text, not rich text.
