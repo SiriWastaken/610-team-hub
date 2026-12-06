@@ -7,6 +7,8 @@
     "dev:next": "next dev",
     "emulators": "firebase emulators:start --only auth,firestore --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data )",
     "seed": "node --env-file=.env.local --env-file=.env.development.local scripts/seed-dev.ts",
+    "seed:demo": "node --env-file=.env.development.local scripts/seed-demo.ts",
+    "seed:demo:wipe": "node --env-file=.env.development.local scripts/seed-demo.ts --wipe",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
