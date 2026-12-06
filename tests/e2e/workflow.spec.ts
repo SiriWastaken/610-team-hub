@@ -252,12 +252,17 @@ test("changes appear on other people's open pages without a refresh", async ({ p
   await login(exec, "exec");
   await exec.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await exec.getByRole("button", { name: "New task" }).click();
-  await exec.getByRole("dialog").getByLabel("Title").fill("Tune shooter feedforward");
-  await exec.getByRole("dialog").getByRole("button", { name: "Create task" }).click();
-  await expect(exec.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible();
-  await exec.close();
-
+  await exec.getByLabel("Task title").fill("Tune shooter feedforward");
+  await exec.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
+  await expect(exec.getByRole("dialog").getByLabel("Title")).toHaveValue("Tune shooter feedforward");
   await expect(page.getByRole("button", { name: "Tune shooter feedforward" })).toBeVisible({ timeout: 10_000 });
+
+  // Comments show up on a card someone else has open.
+  await page.getByRole("button", { name: "Tune shooter feedforward" }).click();
+  await exec.getByLabel("Write a comment").fill("Starting on this tonight.");
+  await exec.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByText("Starting on this tonight.")).toBeVisible({ timeout: 10_000 });
+  await exec.close();
 });
 
 test("executives cannot use mentor-only admin", async ({ page }) => {
@@ -290,7 +295,7 @@ test("executive deletes a task", async ({ page }) => {
   await login(page, "exec");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
   await page.getByRole("button", { name: "Write three-piece auto" }).click();
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete task" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Task deleted")).toBeVisible();
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toHaveCount(0);
