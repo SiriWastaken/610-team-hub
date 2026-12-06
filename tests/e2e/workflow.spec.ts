@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, loginAdmin, plusDays, today } from "./helpers";
+import { adminDb, login, loginAdmin, plusDays, today } from "./helpers";
 
 // One season's worth of setup, done in order the way a mentor and executive would.
 test.describe.configure({ mode: "serial" });
@@ -38,12 +38,13 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect(page.getByText("Project created")).toBeVisible();
 
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
-  await expect(page.getByText("No tasks on this board yet")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Not started" })).toBeVisible();
 
   // Keyboard shortcut opens the new task dialog.
   await page.keyboard.press("c");
   await page.getByLabel("Title").fill("Tune swerve module PID");
   await page.getByRole("dialog").getByLabel("Description").fill("Use the characterization data from the practice field.");
+  await page.getByRole("dialog").getByText("More options").click();
   await page.getByRole("dialog").getByLabel("Priority").selectOption("high");
   await page.getByRole("dialog").getByLabel("Start date").fill(today());
   await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 5));
@@ -53,6 +54,7 @@ test("executive creates a project and tasks, edits, completes, and the views agr
 
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Title").fill("Write auto routines");
+  await page.getByRole("dialog").getByText("More options").click();
   await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 6));
   await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 12));
   await page.getByRole("dialog").getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
@@ -63,6 +65,7 @@ test("executive creates a project and tasks, edits, completes, and the views agr
 
   // Validation feedback comes from the server.
   await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("dialog").getByText("More options").click();
   await page.getByRole("dialog").getByLabel("Start date").fill(plusDays(today(), 3));
   await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 1));
   await page.getByLabel("Title").fill("Backwards dates");
@@ -97,16 +100,31 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   const due = page.locator(`[data-date="${plusDays(today(), 5)}"]`);
   await expect(due.getByRole("button", { name: /Tune swerve module PID/ })).toBeVisible();
 
-  // Complete via the board's status control
+  // Kanban: quick add with a title and Enter, then drag a card to Completed.
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
-  await page.getByLabel("Status of Tune swerve module PID").selectOption("completed");
-  await expect(page.getByText('Completed "Tune swerve module PID"')).toBeVisible();
-  // Default filter shows open work; completed tasks are one filter away.
-  await expect(page.getByRole("button", { name: "Tune swerve module PID" })).toHaveCount(0);
-  await page.getByLabel("Status", { exact: true }).selectOption("all");
+  const todo = page.getByRole("region", { name: "Not started" });
+  await todo.getByRole("button", { name: "Add task" }).click();
+  await page.keyboard.type("Order spare swerve modules");
+  await page.keyboard.press("Enter");
+  await expect(todo.getByRole("button", { name: /Order spare swerve modules/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   const done = page.getByRole("region", { name: "Completed" });
-  await done.getByRole("button", { name: "Completed" }).click();
-  await expect(done.getByRole("button", { name: "Tune swerve module PID" })).toBeVisible();
+  // A drag that starts while the board is re-rendering after the quick add can be dropped by the
+  // synthetic mouse events, so retry the gesture rather than sleeping.
+  await expect(async () => {
+    if (await done.getByRole("button", { name: /Tune swerve module PID/ }).count()) return;
+    await todo.getByRole("button", { name: /Tune swerve module PID/ }).dragTo(done);
+    await expect(done.getByRole("button", { name: /Tune swerve module PID/ })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+  // The move is saved, not just shown.
+  await expect
+    .poll(async () => (await adminDb().collection("tasks").where("title", "==", "Tune swerve module PID").get()).docs[0]?.get("status"))
+    .toBe("completed");
+
+  // List view still exists and remembers the choice.
+  await page.getByRole("button", { name: "List" }).click();
+  await expect(page.getByLabel("Status of Write three-piece auto")).toBeVisible();
+  await page.getByRole("button", { name: "Board" }).click();
 });
 
 test("calendar events can be added and appear on overview", async ({ page }) => {
