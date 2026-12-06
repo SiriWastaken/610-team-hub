@@ -12,6 +12,14 @@ export default async function JournalEntryPage({ params }: PageProps<"/journal/[
   const entry = await getJournalEntry(actor, (await params).entryId);
   if (!entry) notFound();
   const users = await listUsers(actor);
-  const author = users.find((u) => u.uid === entry.authorId)?.displayName ?? "a former member";
-  return <JournalEditor key={entry.id} entry={entry} author={author} canEdit={can(actor.role, "journal:write", actor.admin)} />;
+  const name = (uid: string) => users.find((u) => u.uid === uid)?.displayName ?? "a former member";
+  return (
+    <JournalEditor
+      key={entry.id}
+      entry={entry}
+      author={name(entry.authorId)}
+      editedBy={entry.updatedBy && entry.updatedBy !== entry.authorId ? name(entry.updatedBy) : null}
+      canEdit={can(actor.role, "journal:write", actor.admin)}
+    />
+  );
 }

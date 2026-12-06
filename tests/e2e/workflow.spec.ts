@@ -229,6 +229,36 @@ test("journal autosaves and persists across reloads", async ({ page }) => {
   await shot(page, "07-journal");
 });
 
+test("two people writing in one journal entry both keep their words, live", async ({ page, browser }) => {
+  await login(page, "exec");
+  // The journal opens the latest entry with the caret already in the text: typing needs no click first.
+  await page.goto("/journal");
+  await expect(page.getByLabel("Entry", { exact: true })).toBeFocused();
+  const mentor = await browser.newPage();
+  await loginAdmin(mentor);
+  await mentor.goto(page.url());
+  await expect(mentor.getByLabel("Entry", { exact: true })).toHaveValue(/Swerve modules aligned/);
+
+  // Both type at the same time, on different lines.
+  const caretAt = (p: Page, at: number) =>
+    p.getByLabel("Entry", { exact: true }).evaluate((el: HTMLTextAreaElement, i) => (el.focus(), el.setSelectionRange(i < 0 ? el.value.length : i, i < 0 ? el.value.length : i)), at);
+  await caretAt(page, "Swerve modules aligned.".length);
+  await page.keyboard.type(" All four.");
+  await caretAt(mentor, -1);
+  await mentor.keyboard.type("\n- Check the bumpers");
+  const both = "Swerve modules aligned. All four.\nNext: tune PID on carpet.\n- Check the bumpers";
+  await expect(page.getByLabel("Entry", { exact: true })).toHaveValue(both, { timeout: 10_000 });
+  await expect(mentor.getByLabel("Entry", { exact: true })).toHaveValue(both, { timeout: 10_000 });
+  await expect(page.getByText(/last edited by/)).toBeVisible({ timeout: 10_000 });
+
+  // Markdown renders in preview and for readers.
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Check the bumpers" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+e");
+  await expect(page.getByLabel("Entry", { exact: true })).toBeVisible();
+  await mentor.close();
+});
+
 test("Discord share builds a summary and the copy fallback works", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await login(page, "exec");
