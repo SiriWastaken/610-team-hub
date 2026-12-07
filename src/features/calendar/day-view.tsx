@@ -372,12 +372,9 @@ function DayBar({ date, day, count, onAdd }: { date: string; day: AgendaDay | nu
       {empty ? (
         <span className="truncate text-fg-3">No agenda for this day yet.</span>
       ) : (
-        <>
-          <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", published ? "bg-accent-soft text-accent-text" : "bg-warning-soft text-warning")}>
-            {published ? "Published" : "Draft"}
-          </span>
-          <span className="hidden truncate text-fg-2 sm:inline">{published ? "Everyone can see this agenda." : "Only executives and mentors can see this agenda."}</span>
-        </>
+        <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", published ? "bg-accent-soft text-accent-text" : "bg-warning-soft text-warning")}>
+          {published ? "Published" : "Draft"}
+        </span>
       )}
       <span className="ml-auto flex gap-2">
         {!empty && (

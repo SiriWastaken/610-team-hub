@@ -93,7 +93,7 @@ test("members see a day only once it is published, and can open entries", async 
   await login(exec, "exec");
   await exec.goto(dayUrl);
   await exec.getByRole("button", { name: "Publish" }).click();
-  await expect(exec.getByText("Everyone can see this agenda.")).toBeVisible();
+  await expect(exec.getByText("Published", { exact: true })).toBeVisible();
 
   // The member's open page updates on its own.
   await expect(member.getByRole("button", { name: "Drive practice, 4 to 6 PM" })).toBeVisible();
