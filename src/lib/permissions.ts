@@ -17,6 +17,10 @@ const REQUIRED_ROLE = {
   "task:write": "executive",
   "project:write": "executive",
   "event:write": "executive",
+  // Create, edit, move, delete and publish agenda entries, and see draft agendas.
+  "agenda:write": "executive",
+  // Add, rename and retire robots and other bookable resources.
+  "resource:manage": "executive",
   "journal:write": "executive",
   "discord:send": "executive",
   "subteam:manage": "mentor",
