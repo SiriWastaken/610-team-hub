@@ -1,12 +1,16 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Select } from "@/components/ui/field";
-import { StatusIcon } from "@/components/ui/icons";
+import { PriorityIcon, PriorityTag, StatusIcon } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
+import { setTaskStatusAction } from "@/app/actions";
+import { checkOff } from "@/lib/board";
+import type { Task } from "@/lib/domain";
 import { EmptyState } from "@/components/ui/misc";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { addDays, dayOfWeek, diffDays, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
@@ -31,8 +35,22 @@ export function TimelineView() {
   const [subteam, setSubteam] = useState("all");
   const [hideDone, setHideDone] = useState(false);
   const z = ZOOMS[zoom];
+  const canEdit = useCan("task:write");
+  const toast = useToast();
+  const [, startTransition] = useTransition();
+  // Ticking a task completes it on its board, landing on top of Completed like a tick on the board does.
+  const [optimistic, setDone] = useOptimistic(ws.tasks, (all, { id, status }: { id: string; status: Task["status"] }) =>
+    all.map((t) => (t.id === id ? { ...t, status } : t)),
+  );
+  const toggleDone = (task: Task) =>
+    startTransition(async () => {
+      const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
+      setDone({ id: task.id, status });
+      const r = await setTaskStatusAction(task.id, status, order);
+      if (!r.ok) toast(r.error, "error");
+    });
 
-  const tasks = ws.tasks.filter(
+  const tasks = optimistic.filter(
     (t) =>
       (subteam === "all" || t.subteamId === subteam) &&
       (!hideDone || t.status !== "completed"),
@@ -103,7 +121,7 @@ export function TimelineView() {
         <div className="scroll-quiet relative min-h-0 flex-1 overflow-auto" data-testid="gantt">
           <div className="relative flex" style={{ width: width + 1, minWidth: "100%" }}>
             {/* Left: task names, sticky while scrolling sideways */}
-            <div className="sticky left-0 z-10 w-36 shrink-0 border-r border-line bg-canvas sm:w-60">
+            <div className="sticky left-0 z-10 w-36 shrink-0 border-r border-line bg-canvas sm:w-72">
               <div style={{ height: HEADER }} className="border-b border-line" />
               {layout.groups.map((g) => (
                 <div key={g.id}>
@@ -125,18 +143,39 @@ export function TimelineView() {
                       </button>
                     )}
                   </div>
-                  {g.bars.map((b) => (
-                    <button
-                      key={b.task.id}
-                      type="button"
-                      onClick={() => openTask(b.task.id)}
-                      style={{ height: ROW }}
-                      className="flex w-full items-center gap-2 border-b border-line px-3 text-left text-sm hover:bg-hover"
-                    >
-                      <StatusIcon status={b.task.status} />
-                      <span className={cn("truncate", b.task.status === "completed" && "text-fg-3")}>{b.task.title}</span>
-                    </button>
-                  ))}
+                  {g.bars.map((b) => {
+                    const done = b.task.status === "completed";
+                    return (
+                      <div key={b.task.id} style={{ height: ROW }} className="flex items-center gap-2 border-b border-line pr-2 pl-3 text-sm hover:bg-hover">
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={done}
+                            aria-label={done ? `Mark ${b.task.title} not done` : `Mark ${b.task.title} done`}
+                            onClick={() => toggleDone(b.task)}
+                            className={cn(
+                              "grid size-3.5 shrink-0 place-items-center rounded-full border transition-colors",
+                              done ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
+                            )}
+                          >
+                            {done && <Check className="size-2.5" strokeWidth={3.5} />}
+                          </button>
+                        ) : (
+                          <StatusIcon status={b.task.status} />
+                        )}
+                        <button type="button" onClick={() => openTask(b.task.id)} className={cn("min-w-0 flex-1 truncate text-left", done && "text-fg-3 line-through decoration-fg-3/50")}>
+                          {b.task.title}
+                        </button>
+                        {!done && (
+                          <>
+                            <PriorityIcon priority={b.task.priority} className="sm:hidden" />
+                            <PriorityTag priority={b.task.priority} className="hidden sm:block" />
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ))}
             </div>
@@ -188,7 +227,8 @@ function DateHeader({ days, dayWidth, today }: { days: string[]; dayWidth: numbe
       <div className="relative h-5">
         {months.map((m) => (
           <span key={m.label} className="absolute top-1 truncate px-1.5 text-xs font-medium" style={{ left: m.start * dayWidth, width: m.span * dayWidth }}>
-            {m.label}
+            {/* A month with only a few days showing gets its short name instead of a cut-off one. */}
+            {m.span * dayWidth < 110 ? m.label.split(" ")[0].slice(0, 3) : m.label}
           </span>
         ))}
       </div>

@@ -148,6 +148,12 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect(gantt.getByRole("button", { name: /Tune swerve module PID,/ })).toBeVisible();
   await expect(gantt.getByRole("button", { name: /Write three-piece auto,/ })).toBeVisible();
   await expect(gantt.locator("path[marker-end]")).toHaveCount(1);
+  // The list beside the chart shows urgency, and its circle completes the task on its board.
+  await expect(gantt.getByTitle("High priority")).toBeVisible();
+  await gantt.getByRole("checkbox", { name: "Mark Write three-piece auto done" }).click();
+  await expect.poll(async () => (await saved("Write three-piece auto")())?.status).toBe("completed");
+  await gantt.getByRole("checkbox", { name: "Mark Write three-piece auto not done" }).click();
+  await expect.poll(async () => (await saved("Write three-piece auto")())?.status).toBe("not_started");
   await shot(page, "05-timeline");
 
   // Calendar shows the task on its due date

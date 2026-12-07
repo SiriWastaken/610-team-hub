@@ -37,6 +37,13 @@ export function StatusIcon({ status, className }: { status: TaskStatus; classNam
 }
 
 const BARS: Record<TaskPriority, number> = { low: 1, medium: 2, high: 3, urgent: 3 };
+/** Urgency at a glance: red, orange, blue, grey. */
+export const PRIORITY_TONE: Record<TaskPriority, string> = {
+  urgent: "text-danger",
+  high: "text-warning",
+  medium: "text-(--sub-blue)",
+  low: "text-fg-3",
+};
 
 export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
   const filled = BARS[priority];
@@ -47,7 +54,7 @@ export function PriorityIcon({ priority, className }: { priority: TaskPriority; 
       viewBox="0 0 14 14"
       role="img"
       aria-label={`${PRIORITY_LABELS[priority]} priority`}
-      className={cn("shrink-0", priority === "urgent" ? "text-danger" : "text-fg-2", className)}
+      className={cn("shrink-0", PRIORITY_TONE[priority], className)}
     >
       {[0, 1, 2].map((i) => (
         <rect
@@ -62,6 +69,22 @@ export function PriorityIcon({ priority, className }: { priority: TaskPriority; 
         />
       ))}
     </svg>
+  );
+}
+
+const TAG_TONE: Record<TaskPriority, string> = {
+  urgent: "bg-danger-soft text-danger",
+  high: "bg-warning-soft text-warning",
+  medium: "bg-(--sub-blue)/12 text-(--sub-blue)",
+  low: "bg-hover text-fg-3",
+};
+
+/** Priority as a small coloured word, for lists with room for it. */
+export function PriorityTag({ priority, className }: { priority: TaskPriority; className?: string }) {
+  return (
+    <span className={cn("shrink-0 rounded px-1.5 py-px text-2xs font-medium", TAG_TONE[priority], className)} title={`${PRIORITY_LABELS[priority]} priority`}>
+      {PRIORITY_LABELS[priority]}
+    </span>
   );
 }
 
