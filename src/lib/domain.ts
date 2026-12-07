@@ -106,6 +106,8 @@ export interface Task {
   commentCount: number;
   /** Position within its board column, ascending. Defaults to createdAt (ms) for older tasks. */
   order: number;
+  /** Row position on the timeline, set by dragging; null until someone moves it. */
+  ganttOrder: number | null;
   createdBy: string;
   updatedBy: string;
   createdAt: number;

@@ -122,6 +122,7 @@ export function toTask(s: Snap): Task {
     commentCount: typeof d.commentCount === "number" ? Math.max(0, d.commentCount) : 0,
     dependsOn: Array.isArray(d.dependsOn) ? d.dependsOn.filter((x): x is string => typeof x === "string") : [],
     order: typeof d.order === "number" ? d.order : ms(d.createdAt),
+    ganttOrder: typeof d.ganttOrder === "number" ? d.ganttOrder : null,
     createdBy: str(d.createdBy),
     updatedBy: str(d.updatedBy),
     createdAt: ms(d.createdAt),

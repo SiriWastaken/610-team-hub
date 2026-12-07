@@ -5,7 +5,7 @@ import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Project, TeamEvent } from "@/lib/domain";
-import { barLabel, buildGantt } from "@/lib/gantt";
+import { barLabel, buildGantt, moveTo, withGanttOrder } from "@/lib/gantt";
 import { buildOverview } from "@/lib/overview";
 import { can } from "@/lib/permissions";
 import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
@@ -111,6 +111,18 @@ describe("gantt layout", () => {
     const x = task({ title: "X", startDate: "2027-01-03", dependsOn: ["y"] });
     const y = task({ id: "y", title: "Y", startDate: "2027-01-04", dependsOn: [x.id] });
     expect(order([x, y])).toEqual(["X", "Y"]);
+  });
+  it("keeps rows where someone dragged them, and puts never-moved rows after their default neighbour", () => {
+    const a = task({ title: "A", startDate: "2027-01-03" });
+    const b = task({ title: "B", startDate: "2027-01-04" });
+    const c = task({ title: "C", startDate: "2027-01-05" });
+    const order = (ts: typeof a[]) => buildGantt(ts, [], "2027-01-03", 14, TODAY).groups[0].bars.map((x) => x.task.title);
+    const dragged = withGanttOrder([a, b, c], moveTo([a.id, b.id, c.id], c.id, 0));
+    expect(order(dragged)).toEqual(["C", "A", "B"]);
+    // A new task that depends on A lands right under A, not at the end.
+    const d = task({ title: "D", startDate: "2027-01-06", dependsOn: [a.id] });
+    expect(order([...dragged, d])).toEqual(["C", "A", "D", "B"]);
+    expect(buildGantt([...dragged, d], [], "2027-01-03", 14, TODAY).groups[0].bars.map((x) => x.row)).toEqual([1, 2, 3, 4]);
   });
   it("draws a task that starts and ends on the same day as a one-day bar, and only a lone date as a milestone", () => {
     const same = task({ startDate: "2027-01-05", dueDate: "2027-01-05" });

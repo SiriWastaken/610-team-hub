@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { Actor, Attachment, Task, TaskComment, TaskStatus } from "@/lib/domain";
 import { assertCan, can, ForbiddenError } from "@/lib/permissions";
 import { applyChecklistOp, CHECKLIST_LIMITS } from "@/lib/checklists";
-import { attachmentInput, checklistOp, commentInput, parse, taskFields, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
+import { attachmentInput, checklistOp, commentInput, ganttOrderInput, parse, taskFields, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
 import { col, toTask } from "../collections";
 import { db } from "../firebase-admin";
 import { audit, NotFoundError, now } from "./common";
@@ -120,6 +120,17 @@ export async function setTaskStatus(actor: Actor, raw: unknown): Promise<void> {
     if (!snap.exists) throw new NotFoundError("Task");
     tx.update(ref, { status, ...(order === undefined ? {} : { order }), ...statusFields(status, snap.get("status")), updatedBy: actor.uid, updatedAt: now() });
   });
+}
+
+/** Saves a timeline group's row order as dragged. Content and updatedAt stay as they are: it is a view arrangement. */
+export async function arrangeTasks(actor: Actor, raw: unknown): Promise<void> {
+  assertCan(actor.role, "task:arrange", actor.admin);
+  const ids = parse(ganttOrderInput, raw);
+  const refs = ids.map((id) => col("tasks").doc(id));
+  if ((await db().getAll(...refs)).some((s) => !s.exists)) throw new NotFoundError("Task");
+  const batch = db().batch();
+  refs.forEach((ref, i) => batch.update(ref, { ganttOrder: (i + 1) * 1024 }));
+  await batch.commit();
 }
 
 export async function deleteTask(actor: Actor, taskId: string): Promise<void> {

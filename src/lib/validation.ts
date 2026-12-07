@@ -62,6 +62,9 @@ export const checklistOp = z.discriminatedUnion("op", [
 ]);
 export type ChecklistOp = z.infer<typeof checklistOp>;
 
+/** Every visible task of one timeline group, top to bottom. */
+export const ganttOrderInput = z.array(id).min(1).max(500).refine((ids) => new Set(ids).size === ids.length, "Duplicate task");
+
 export const taskStatusInput = z.object({ taskId: id, status: z.enum(TASK_STATUSES), order: z.number().finite().optional() });
 
 export const projectInput = z.object({

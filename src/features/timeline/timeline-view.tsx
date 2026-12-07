@@ -1,20 +1,21 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useOptimistic, useState, useTransition } from "react";
+import { Check, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { useMemo, useOptimistic, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Select } from "@/components/ui/field";
 import { PriorityIcon, PriorityTag, StatusIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
-import { setTaskStatusAction } from "@/app/actions";
+import { arrangeTasksAction, setTaskStatusAction } from "@/app/actions";
 import { checkOff } from "@/lib/board";
 import type { Task } from "@/lib/domain";
 import { EmptyState } from "@/components/ui/misc";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { addDays, dayOfWeek, diffDays, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
-import { barLabel, buildGantt, type GanttBar } from "@/lib/gantt";
+import { barLabel, buildGantt, moveTo, withGanttOrder, type GanttBar } from "@/lib/gantt";
+import { useRowDrag } from "./row-drag";
 
 const ZOOMS = {
   weeks: { label: "Weeks", dayWidth: 36, days: 42, step: 7 },
@@ -50,7 +51,25 @@ export function TimelineView() {
       if (!r.ok) toast(r.error, "error");
     });
 
-  const tasks = optimistic.filter(
+  // A dropped row shows in its new place at once; if saving fails it slides back when the transition ends.
+  const [arranged, arrange] = useOptimistic(optimistic, withGanttOrder);
+  const save = (ids: string[]) =>
+    startTransition(async () => {
+      arrange(ids);
+      const r = await arrangeTasksAction(ids);
+      if (!r.ok) toast(r.error, "error");
+    });
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { drag, ghostRef, onPointerDown } = useRowDrag({ scrollRef, rowHeight: ROW, enabled: useCan("task:arrange"), onDrop: save });
+  // Alt+Up and Alt+Down move the focused row, for the keyboard.
+  const onRowKey = (e: KeyboardEvent, id: string, ids: string[]) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    const i = ids.indexOf(id) + (e.key === "ArrowUp" ? -1 : 1);
+    if (i >= 0 && i < ids.length) save(moveTo(ids, id, i));
+  };
+
+  const tasks = (drag ? withGanttOrder(arranged, drag.ids) : arranged).filter(
     (t) =>
       (subteam === "all" || t.subteamId === subteam) &&
       (!hideDone || t.status !== "completed"),
@@ -125,66 +144,90 @@ export function TimelineView() {
           }
         />
       ) : (
-        <div className="scroll-quiet relative min-h-0 flex-1 overflow-auto" data-testid="gantt">
+        <div ref={scrollRef} className="scroll-quiet relative min-h-0 flex-1 overflow-auto" data-testid="gantt">
           <div className="relative flex" style={{ width: width + 1, minWidth: "100%" }}>
             {/* Left: task names, sticky while scrolling sideways */}
             <div className="sticky left-0 z-10 w-36 shrink-0 border-r border-line bg-canvas sm:w-72">
               <div style={{ height: HEADER }} className="border-b border-line" />
-              {layout.groups.map((g) => (
-                <div key={g.id}>
-                  <div
-                    id={`project-${g.id}`}
-                    style={{ height: ROW }}
-                    className="group/row flex scroll-mt-12 items-center border-b border-line bg-sidebar pr-1 pl-3 text-xs font-semibold text-fg-2"
-                  >
-                    <span className="truncate">{g.name}</span>
-                    {canCreate && (
-                      <button
-                        type="button"
-                        aria-label={`Add task to ${g.name}`}
-                        title="Add task"
-                        onClick={() => newTask({ projectId: g.id === "none" ? undefined : g.id, subteamId: subteam === "all" ? undefined : subteam })}
-                        className="ml-auto grid size-6 shrink-0 place-items-center rounded text-fg-3 hover:bg-active hover:text-fg"
-                      >
-                        <Plus className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  {g.bars.map((b) => {
-                    const done = b.task.status === "completed";
-                    return (
-                      <div key={b.task.id} style={{ height: ROW }} className="flex items-center gap-2 border-b border-line pr-2 pl-3 text-sm hover:bg-hover">
-                        {canEdit ? (
+              <div className="relative" style={{ height: totalRows * ROW }}>
+                {layout.groups.map((g) => {
+                  const ids = g.bars.map((b) => b.task.id);
+                  const headerRow = g.bars[0].row - 1;
+                  return [
+                    <div
+                      key={`g-${g.id}`}
+                      id={`project-${g.id}`}
+                      data-group={g.id}
+                      style={{ top: headerRow * ROW, height: ROW }}
+                      className="group/row absolute inset-x-0 flex scroll-mt-12 items-center border-b border-line bg-sidebar pr-1 pl-3 text-xs font-semibold text-fg-2"
+                    >
+                      <span className="truncate">{g.name}</span>
+                      {canCreate && (
+                        <button
+                          type="button"
+                          aria-label={`Add task to ${g.name}`}
+                          title="Add task"
+                          onClick={() => newTask({ projectId: g.id === "none" ? undefined : g.id, subteamId: subteam === "all" ? undefined : subteam })}
+                          className="ml-auto grid size-6 shrink-0 place-items-center rounded text-fg-3 hover:bg-active hover:text-fg"
+                        >
+                          <Plus className="size-3.5" />
+                        </button>
+                      )}
+                    </div>,
+                    ...g.bars.map((b) => {
+                      const done = b.task.status === "completed";
+                      const dragging = drag?.id === b.task.id;
+                      return (
+                        <div
+                          key={b.task.id}
+                          style={{ top: b.row * ROW, height: ROW }}
+                          onPointerDown={(e) => onPointerDown(e, b.task.id, g.id, ids, () => document.querySelector(`[data-group="${g.id}"]`))}
+                          className={cn(
+                            "group/task absolute inset-x-0 flex touch-manipulation items-center gap-2 border-b border-line pr-2 pl-3 text-sm transition-[top] duration-150 ease-out select-none hover:bg-hover",
+                            drag && "pointer-events-none",
+                            dragging && "z-[1] bg-accent-soft outline-2 -outline-offset-2 outline-accent outline-dashed [&>*]:opacity-30",
+                          )}
+                        >
+                          <GripVertical aria-hidden className="absolute left-0 size-3 text-fg-3 opacity-0 group-hover/task:opacity-100" />
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              role="checkbox"
+                              data-no-drag
+                              aria-checked={done}
+                              aria-label={done ? `Mark ${b.task.title} not done` : `Mark ${b.task.title} done`}
+                              onClick={() => toggleDone(b.task)}
+                              className={cn(
+                                "grid size-3.5 shrink-0 place-items-center rounded-full border transition-colors",
+                                done ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
+                              )}
+                            >
+                              {done && <Check className="size-2.5" strokeWidth={3.5} />}
+                            </button>
+                          ) : (
+                            <StatusIcon status={b.task.status} />
+                          )}
                           <button
                             type="button"
-                            role="checkbox"
-                            aria-checked={done}
-                            aria-label={done ? `Mark ${b.task.title} not done` : `Mark ${b.task.title} done`}
-                            onClick={() => toggleDone(b.task)}
-                            className={cn(
-                              "grid size-3.5 shrink-0 place-items-center rounded-full border transition-colors",
-                              done ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent",
-                            )}
+                            onClick={() => openTask(b.task.id)}
+                            onKeyDown={(e) => onRowKey(e, b.task.id, ids)}
+                            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                            className={cn("min-w-0 flex-1 truncate text-left", done && "text-fg-3 line-through decoration-fg-3/50")}
                           >
-                            {done && <Check className="size-2.5" strokeWidth={3.5} />}
+                            {b.task.title}
                           </button>
-                        ) : (
-                          <StatusIcon status={b.task.status} />
-                        )}
-                        <button type="button" onClick={() => openTask(b.task.id)} className={cn("min-w-0 flex-1 truncate text-left", done && "text-fg-3 line-through decoration-fg-3/50")}>
-                          {b.task.title}
-                        </button>
-                        {!done && (
-                          <>
-                            <PriorityIcon priority={b.task.priority} className="sm:hidden" />
-                            <PriorityTag priority={b.task.priority} className="hidden sm:block" />
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                          {!done && (
+                            <>
+                              <PriorityIcon priority={b.task.priority} className="sm:hidden" />
+                              <PriorityTag priority={b.task.priority} className="hidden sm:block" />
+                            </>
+                          )}
+                        </div>
+                      );
+                    }),
+                  ];
+                })}
+              </div>
             </div>
 
             {/* Right: date grid and bars */}
@@ -209,6 +252,16 @@ export function TimelineView() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {drag && (
+        <div
+          ref={ghostRef}
+          aria-hidden
+          className="pointer-events-none fixed top-0 left-0 z-50 flex w-36 -rotate-1 items-center rounded-md border border-line-strong bg-surface px-3 text-sm font-medium shadow-lg sm:w-72"
+          style={{ height: ROW }}
+        >
+          <span className="truncate">{ws.lookup.task(drag.id)?.title}</span>
         </div>
       )}
       {(layout.unscheduled > 0 || layout.outOfRange > 0) && totalRows > 0 && (
@@ -273,7 +326,7 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
   const outside = (left: number, fontSize = 11) => (
     <span
       aria-hidden
-      className={cn("pointer-events-none absolute z-[3] truncate font-medium whitespace-nowrap", done ? "text-fg-3" : "text-fg-2")}
+      className={cn("pointer-events-none absolute z-[3] truncate font-medium whitespace-nowrap transition-[top] duration-150 ease-out", done ? "text-fg-3" : "text-fg-2")}
       style={{ left, top, height: ROW - 14, lineHeight: `${ROW - 14}px`, fontSize, maxWidth: 320 }}
     >
       {bar.task.title}
@@ -290,7 +343,7 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
           onClick={onOpen}
           aria-label={label}
           title={label}
-          className="absolute z-[3] rotate-45 rounded-[2px] border-2 transition-transform hover:scale-110"
+          className="absolute z-[3] rotate-45 rounded-[2px] border-2 transition-[transform,top] duration-150 ease-out hover:scale-110"
           style={{
             left: x - size / 2,
             top: top + 2,
@@ -315,7 +368,7 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
         aria-label={label}
         title={label}
         className={cn(
-          "absolute z-[3] flex items-center gap-1 overflow-hidden px-1.5 text-left font-medium text-white transition-[filter] hover:brightness-110",
+          "absolute z-[3] flex items-center gap-1 overflow-hidden px-1.5 text-left font-medium text-white transition-[filter,top] duration-150 ease-out hover:brightness-110",
           bar.clippedStart ? "rounded-l-none" : "rounded-l-[5px]",
           bar.clippedEnd ? "rounded-r-none" : "rounded-r-[5px]",
           done && "opacity-55",

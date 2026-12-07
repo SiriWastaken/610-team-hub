@@ -12,6 +12,8 @@ const REQUIRED_ROLE = {
   // Members add cards and put themselves on them; changing or removing anything else needs task:write.
   "task:create": "member",
   "task:join": "member",
+  // Anyone can rearrange timeline rows; it moves no dates and changes nothing else on the card.
+  "task:arrange": "member",
   "task:write": "executive",
   "project:write": "executive",
   "event:write": "executive",

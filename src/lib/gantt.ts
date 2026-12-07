@@ -74,7 +74,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
   const ordered = [...groups.values()].sort((a, b) => Number(a.id === "none") - Number(b.id === "none"));
   let row = 0;
   for (const g of ordered) {
-    g.bars = followDependencies(g.bars);
+    g.bars = applyManualOrder(followDependencies(g.bars));
     row++; // group header row
     for (const bar of g.bars) bar.row = row++;
   }
@@ -111,6 +111,20 @@ function followDependencies(bars: GanttBar[]): GanttBar[] {
 }
 
 /**
+ * Rows someone dragged keep their saved order. Rows never moved stay where the default put them: right
+ * after the row that came before them by default, so a new task still lands under its predecessor.
+ */
+function applyManualOrder(bars: GanttBar[]): GanttBar[] {
+  const out = bars.filter((b) => b.task.ganttOrder !== null).sort((a, b) => (a.task.ganttOrder as number) - (b.task.ganttOrder as number));
+  if (out.length === 0) return bars;
+  bars.forEach((b, i) => {
+    if (b.task.ganttOrder !== null) return;
+    out.splice(i === 0 ? 0 : out.indexOf(bars[i - 1]) + 1, 0, b);
+  });
+  return out;
+}
+
+/**
  * How a title fits on a bar of `width` pixels: inside at the normal size, inside at a smaller size, or
  * beside the bar when even the smallest size would cut it off. Uses an average glyph width, which is
  * close enough for Inter at these sizes.
@@ -120,4 +134,16 @@ export function barLabel(title: string, width: number): { inside: boolean; fontS
   const fits = (size: number) => title.length * size * 0.56 + padding <= width;
   for (const size of [11, 10, 9]) if (fits(size)) return { inside: true, fontSize: size };
   return { inside: false, fontSize: 11 };
+}
+
+/** `ids` with `id` moved to `index`. */
+export function moveTo(ids: string[], id: string, index: number): string[] {
+  const rest = ids.filter((x) => x !== id);
+  return [...rest.slice(0, index), id, ...rest.slice(index)];
+}
+
+/** The row order a drag saves: the same numbers the server writes, so a pending drop draws as it will look. */
+export function withGanttOrder(tasks: Task[], ids: string[]): Task[] {
+  const at = new Map(ids.map((id, i) => [id, (i + 1) * 1024]));
+  return tasks.map((t) => (at.has(t.id) ? { ...t, ganttOrder: at.get(t.id) as number } : t));
 }

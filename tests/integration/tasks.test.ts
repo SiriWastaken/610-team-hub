@@ -6,6 +6,7 @@ import { db } from "@/server/firebase-admin";
 import {
   addAttachment,
   addComment,
+  arrangeTasks,
   createTask,
   deleteComment,
   deleteTask,
@@ -81,6 +82,18 @@ describe("task editing and completion", () => {
     const b = await createTask(exec, { ...base(), title: "Wire intake", dependsOn: [a.id] });
     expect(b.dependsOn).toEqual([a.id]);
     await expect(updateTask(exec, a.id, { ...base(), dependsOn: [a.id] })).rejects.toThrow(/itself/);
+  });
+});
+
+describe("timeline order", () => {
+  it("lets anyone save a group's row order without touching the cards' content", async () => {
+    const a = await createTask(exec, base());
+    const b = await createTask(exec, base());
+    await arrangeTasks(member, [b.id, a.id]);
+    const [sa, sb] = await Promise.all([a, b].map((t) => db().doc(`tasks/${t.id}`).get()));
+    expect([sb.get("ganttOrder"), sa.get("ganttOrder")]).toEqual([1024, 2048]);
+    await expect(arrangeTasks(member, [a.id, a.id])).rejects.toBeInstanceOf(ValidationError);
+    await expect(arrangeTasks(member, [a.id, "ghost"])).rejects.toThrow(/not found/i);
   });
 });
 

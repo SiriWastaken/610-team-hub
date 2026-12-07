@@ -14,6 +14,7 @@ import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/s
 import {
   addAttachment,
   addComment,
+  arrangeTasks,
   createTask,
   deleteComment,
   deleteTask,
@@ -33,6 +34,7 @@ export const createTaskAction = async (input: unknown) => runAction((a) => creat
 export const updateTaskAction = async (id: string, input: unknown) => runAction((a) => updateTask(a, id, input).then(() => null));
 export const setTaskStatusAction = async (taskId: string, status: string, order?: number) =>
   runAction((a) => setTaskStatus(a, { taskId, status, order }));
+export const arrangeTasksAction = async (ids: string[]) => runAction((a) => arrangeTasks(a, ids));
 export const joinTaskAction = async (id: string) => runAction((a) => joinTask(a, id));
 export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
 /** Saves only the fields passed, for edit-in-place on the card. */

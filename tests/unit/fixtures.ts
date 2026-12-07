@@ -19,6 +19,7 @@ export function task(over: Partial<Task> = {}): Task {
     commentCount: 0,
     dependsOn: [],
     order: n,
+    ganttOrder: null,
     createdBy: "u",
     updatedBy: "u",
     createdAt: n,
