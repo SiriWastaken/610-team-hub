@@ -283,14 +283,14 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   // @ finds existing tasks and people.
   await page.keyboard.type("@Tune swerve");
   await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /Tune swerve module PID/ }).click();
-  await expect(entry.locator(".mention")).toHaveText("@Tune swerve module PID");
+  await expect(entry.locator(".mention")).toHaveText("Tune swerve module PID");
   // A task that does not exist yet is created from the same menu and linked in place.
   await page.keyboard.type("and @Order bumper fabric");
   await page.getByRole("option", { name: 'Create task "Order bumper fabric"' }).click();
   const dialog = page.getByRole("dialog", { name: "New task" });
   await expect(dialog.getByLabel("Task title")).toHaveValue("Order bumper fabric");
   await dialog.getByRole("button", { name: "Add task" }).click();
-  await expect(entry.locator(".mention").nth(1)).toHaveText("@Order bumper fabric");
+  await expect(entry.locator(".mention").nth(1)).toHaveText("Order bumper fabric");
   await expect(page).toHaveURL(/\/journal\//);
   // Selected text becomes a task too.
   await entry.getByText("Next: tune PID on carpet.").click({ clickCount: 3 });
