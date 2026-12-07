@@ -61,9 +61,11 @@ export type TaskDefaults = {
   onCreated?: (id: string, title: string) => void;
 };
 
-type State = { mode: "closed" } | { mode: "new"; defaults: TaskDefaults } | { mode: "edit"; taskId: string };
+/** A part of the card to open straight to, from a card's menu. */
+export type CardSection = "members" | "dates";
+type State = { mode: "closed" } | { mode: "new"; defaults: TaskDefaults } | { mode: "edit"; taskId: string; section?: CardSection };
 
-const Ctx = createContext<{ openTask: (id: string) => void; newTask: (defaults?: TaskDefaults) => void }>({
+const Ctx = createContext<{ openTask: (id: string, section?: CardSection) => void; newTask: (defaults?: TaskDefaults) => void }>({
   openTask: () => {},
   newTask: () => {},
 });
@@ -75,12 +77,21 @@ export function TaskDialogProvider({ children }: { children: ReactNode }) {
   const canCreate = useCan("task:create");
   const api = useMemo(
     () => ({
-      openTask: (taskId: string) => setState({ mode: "edit", taskId }),
+      openTask: (taskId: string, section?: CardSection) => setState({ mode: "edit", taskId, section }),
       newTask: (defaults: TaskDefaults = {}) => setState({ mode: "new", defaults }),
     }),
     [],
   );
   const close = () => setState({ mode: "closed" });
+  // A copied card link (?task=<id>) opens that card once the page is up, then leaves the address clean.
+  useEffect(() => {
+    const url = new URL(location.href);
+    const id = url.searchParams.get("task");
+    if (!id) return;
+    api.openTask(id);
+    url.searchParams.delete("task");
+    history.replaceState(history.state, "", url);
+  }, [api]);
   // C or N anywhere starts a new task. On a board the same keys open its inline composer instead.
   useEffect(() => {
     if (!canCreate) return;
@@ -98,7 +109,7 @@ export function TaskDialogProvider({ children }: { children: ReactNode }) {
     <Ctx value={api}>
       {children}
       {state.mode === "new" && <NewTask defaults={state.defaults} onCreated={api.openTask} onClose={close} />}
-      {state.mode === "edit" && <CardDialog key={state.taskId} taskId={state.taskId} onClose={close} />}
+      {state.mode === "edit" && <CardDialog key={state.taskId + (state.section ?? "")} taskId={state.taskId} section={state.section} onClose={close} />}
     </Ctx>
   );
 }
@@ -174,7 +185,7 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
   );
 }
 
-function CardDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+function CardDialog({ taskId, section, onClose }: { taskId: string; section?: CardSection; onClose: () => void }) {
   const ws = useWorkspace();
   const task = ws.lookup.task(taskId);
   // A card created a moment ago may not be in the workspace until the refresh lands.
@@ -188,7 +199,7 @@ function CardDialog({ taskId, onClose }: { taskId: string; onClose: () => void }
       </Dialog>
     );
   }
-  return <Card task={task} onClose={onClose} />;
+  return <Card task={task} section={section} onClose={onClose} />;
 }
 
 type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn" | "checklists">>;
@@ -203,7 +214,7 @@ const SECTIONS: { key: Section; label: string; icon: ReactNode }[] = [
   { key: "attachments", label: "Attachment", icon: <Paperclip /> },
 ];
 
-function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }) {
+function Card({ task: serverTask, section, onClose }: { task: Task; section?: CardSection; onClose: () => void }) {
   const ws = useWorkspace();
   const toast = useToast();
   const canEdit = useCan("task:write");
@@ -249,7 +260,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   }, [canEdit]);
 
   // Like Trello: empty parts stay out of the way until someone adds them from the bar under the title.
-  const [shown, setShown] = useState<Section[]>([]);
+  const [shown, setShown] = useState<Section[]>(section ? [section] : []);
   const blocked = ws.tasks.some((t) => t.dependsOn.includes(task.id));
   const has: Record<Section, boolean> = {
     members: task.assigneeIds.length > 0,
@@ -263,7 +274,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   const show = Object.fromEntries(SECTIONS.map(({ key }) => [key, has[key] || shown.includes(key)])) as Record<Section, boolean>;
   // People who can only join a card always see the Join button.
   if (!canEdit && canJoin) show.members = true;
-  const opened = (key: Section) => shown.includes(key) && !has[key];
+  const opened = (key: Section) => key === section || (shown.includes(key) && !has[key]);
   const addable = canEdit ? SECTIONS.filter(({ key }) => !show[key]) : [];
 
   // A new checklist opens ready for its first item.

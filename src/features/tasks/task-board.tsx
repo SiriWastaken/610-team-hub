@@ -14,6 +14,7 @@ import { STATUS_LABELS, TASK_STATUSES, type Task, type TaskStatus } from "@/lib/
 import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
 import { useBoardDrag } from "./board-drag";
 import { CardBadges } from "./card-badges";
+import { CARD_MENU_ID, CardMenu, pointAt, type CardMenuTarget } from "./card-menu";
 import { Composer } from "./composer";
 import { QuickAdd } from "./quick-add";
 import { useTaskDialog } from "./task-dialog";
@@ -194,6 +195,17 @@ function Board({
   });
   const dragged = drag ? tasks.find((t) => t.id === drag.id) : undefined;
 
+  const [menu, setMenu] = useState<CardMenuTarget | null>(null);
+  const endOf = (status: TaskStatus) => orderBetween(columns[TASK_STATUSES.indexOf(status)].at(-1)?.order, undefined);
+  const openMenu = (task: Task, anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null) => {
+    const column = columns[TASK_STATUSES.indexOf(task.status)];
+    const next = column[column.findIndex((t) => t.id === task.id) + 1];
+    flushSync(() => setMenu({ task, anchor, returnFocus, orderAfter: orderBetween(task.order, next?.order) }));
+    const el = document.getElementById(CARD_MENU_ID);
+    if (el?.matches(":popover-open")) el.hidePopover();
+    el?.showPopover();
+  };
+
   return (
     <div ref={boardRef} className="scroll-quiet flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-3 md:px-5">
       {TASK_STATUSES.map((status, c) => {
@@ -237,6 +249,7 @@ function Board({
               onInsertAbove={canCreate && !drag && composerIndex !== at ? () => setComposer({ status, after: afterIndex(at) }) : undefined}
               onToggleDone={() => onToggleDone(t)}
               onPointerDown={(e) => onPointerDown(e, t.id)}
+              onMenu={drag ? undefined : (anchor, returnFocus) => openMenu(t, anchor, returnFocus)}
             />,
           );
           if (!isDragged) i++;
@@ -272,6 +285,7 @@ function Board({
           </section>
         );
       })}
+      <CardMenu target={menu} onMove={(task, status) => task.status !== status && onMove(task, status, endOf(status))} />
       {drag &&
         dragged &&
         createPortal(
@@ -315,6 +329,7 @@ function Card({
   onInsertAbove,
   onToggleDone,
   onPointerDown,
+  onMenu,
 }: {
   task: Task;
   canEdit: boolean;
@@ -322,6 +337,8 @@ function Card({
   onInsertAbove?: () => void;
   onToggleDone: () => void;
   onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  /** Opens the card's menu at a point or under the card, then returns focus to the given element. */
+  onMenu?: (anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null) => void;
 }) {
   const { openTask } = useTaskDialog();
   const done = task.status === "completed";
@@ -331,6 +348,13 @@ function Card({
       data-task-id={task.id}
       data-dragging={hidden || undefined}
       onPointerDown={onPointerDown}
+      onContextMenu={(e) => {
+        if (!onMenu) return;
+        e.preventDefault();
+        // On touch screens a long press drags the card instead.
+        if ((e.nativeEvent as PointerEvent).pointerType === "touch") return;
+        onMenu(pointAt(e.clientX, e.clientY), e.currentTarget.querySelector<HTMLElement>("[data-open-card]"));
+      }}
       className={cn(
         "group/card relative shrink-0 rounded-md border border-line bg-surface shadow-[0_1px_1px_rgb(0_0_0/0.04)] select-none [-webkit-touch-callout:none] hover:border-line-strong",
         canEdit && "cursor-grab",
@@ -358,7 +382,14 @@ function Card({
       )}
       <button
         type="button"
+        data-open-card
+        aria-keyshortcuts="Shift+F10"
         onClick={() => openTask(task.id)}
+        onKeyDown={(e) => {
+          if (!onMenu || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+          e.preventDefault();
+          onMenu(e.currentTarget.closest("li")!, e.currentTarget);
+        }}
         className={cn("block w-full cursor-[inherit] text-left transition-[padding] duration-150", canEdit && (done ? "pl-5.5" : "group-hover/card:pl-5.5"))}
       >
         <CardFace task={task} />

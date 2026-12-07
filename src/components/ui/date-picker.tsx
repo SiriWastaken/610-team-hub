@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { addDays, addMonths, dayOfWeek, formatDate, isDateString, monthGridDays, parseDateInput, startOfMonth, todayIn } from "@/lib/dates";
 import type { DateString } from "@/lib/domain";
 import { cn } from "./cn";
@@ -56,6 +56,10 @@ export function DatePicker({
   const popId = `date-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const trigger = useRef<HTMLButtonElement>(null);
   const today = todayIn();
+  // After a frame, so a modal opening around it (which focuses its first control) does not take the focus back.
+  useEffect(() => {
+    if (autoFocus) requestAnimationFrame(() => trigger.current?.focus());
+  }, [autoFocus]);
 
   return (
     <>
@@ -68,7 +72,6 @@ export function DatePicker({
         aria-haspopup="dialog"
         data-value={value ?? ""}
         disabled={disabled}
-        autoFocus={autoFocus}
         className={cn(
           "flex h-8 min-w-0 items-center gap-2 rounded-md text-left text-sm whitespace-nowrap transition-colors disabled:opacity-60",
           variant === "field"

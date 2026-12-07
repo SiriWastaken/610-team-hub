@@ -394,6 +394,15 @@ test("members add tasks and join them, and change nothing else", async ({ page }
   await expect(page.getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
   await expect(page.getByLabel("Status of Write three-piece auto")).toHaveCount(0);
+  // Their right-click menu offers only what they can do.
+  await page.getByRole("button", { name: "Write three-piece auto" }).click({ button: "right" });
+  const memberMenu = page.getByRole("menu", { name: "Actions for Write three-piece auto" });
+  await expect(memberMenu.getByRole("menuitem", { name: "Join card" })).toBeVisible();
+  await expect(memberMenu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await expect(memberMenu.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
+  await expect(memberMenu.getByRole("menuitemradio")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(memberMenu).toBeHidden();
   await page.getByRole("button", { name: "Write three-piece auto" }).click();
   // Members see the card read-only but can still join the conversation.
   const card = page.getByRole("dialog");
@@ -510,6 +519,69 @@ test("mentor promotes a member, and deleting a subteam needs its exact name", as
   await confirm.click();
   await expect(page.getByText("Deleted Mechanical")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Mechanical" })).toHaveCount(0);
+});
+
+test("a card's right-click menu changes it without opening it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await login(page, "exec");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Programming" }).click();
+  const cardButton = page.getByRole("button", { name: "Write three-piece auto" });
+  const menu = page.getByRole("menu", { name: "Actions for Write three-piece auto" });
+  const taskDoc = async () => (await adminDb().collection("tasks").where("title", "==", "Write three-piece auto").get()).docs;
+
+  await cardButton.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Open card" })).toBeFocused();
+  await shot(page, "03a-card-menu");
+  await menu.getByRole("menuitemradio", { name: "Urgent" }).click();
+  await expect(menu).toBeHidden();
+  await expect.poll(async () => (await taskDoc())[0]?.get("priority")).toBe("urgent");
+
+  // From the keyboard: Shift+F10 opens it under the card, arrows move, Escape hands focus back.
+  await cardButton.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu.getByRole("menuitem", { name: "Open card" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Change members" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(cardButton).toBeFocused();
+
+  await cardButton.click({ button: "right" });
+  await menu.getByRole("menuitemradio", { name: "In progress" }).click();
+  await expect(page.getByRole("region", { name: "In progress" }).getByRole("button", { name: "Write three-piece auto" })).toBeVisible();
+
+  // Edit dates opens the card with the due date ready.
+  await cardButton.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Edit dates" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Due date")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // A copied link opens the card.
+  await cardButton.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain(`?task=${(await taskDoc())[0].id}`);
+  await page.goto(link);
+  await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("Write three-piece auto");
+  await expect(page).not.toHaveURL(/task=/);
+  await page.keyboard.press("Escape");
+
+  // Duplicate lands right after the original; deleting asks first.
+  await cardButton.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(page.getByRole("button", { name: "Write three-piece auto" })).toHaveCount(2);
+  await expect.poll(async () => (await taskDoc()).map((d) => d.get("priority"))).toEqual(["urgent", "urgent"]);
+  await page.getByRole("button", { name: "Write three-piece auto" }).nth(1).click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(menu.getByText("Delete this task and its comments?")).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Task deleted")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Write three-piece auto" })).toHaveCount(1);
 });
 
 test("executive deletes a task", async ({ page }) => {
