@@ -168,7 +168,16 @@ export function toInvitation(s: Snap): Invitation {
 
 export function toMention(s: Snap): Mention {
   const d = s.data() ?? {};
-  return { id: s.id, entryId: str(d.entryId), entryTitle: str(d.entryTitle), byName: str(d.byName), createdAt: ms(d.createdAt) };
+  // Older notifications have no kind; they are all journal mentions.
+  const task = d.kind === "task";
+  return {
+    id: s.id,
+    kind: task ? "task" : "journal",
+    targetId: str(task ? d.taskId : d.entryId),
+    title: str(task ? d.taskTitle : d.entryTitle),
+    byName: str(d.byName),
+    createdAt: ms(d.createdAt),
+  };
 }
 
 export function toAudit(s: Snap): AuditLogEntry {

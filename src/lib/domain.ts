@@ -159,11 +159,13 @@ export interface JournalEntry {
   updatedAt: number;
 }
 
-/** Someone @mentioned this person in a journal entry. */
+/** Someone @mentioned this person in a journal entry, or on a card's description or comments. */
 export interface Mention {
   id: string;
-  entryId: string;
-  entryTitle: string;
+  kind: "journal" | "task";
+  /** The journal entry or task. */
+  targetId: string;
+  title: string;
   byName: string;
   createdAt: number;
 }

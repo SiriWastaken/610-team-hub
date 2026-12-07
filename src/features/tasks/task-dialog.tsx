@@ -19,6 +19,7 @@ import {
   deleteTaskAction,
   joinTaskAction,
   listCommentsAction,
+  markTaskMentionsReadAction,
   removeAttachmentAction,
   setTaskStatusAction,
   updateTaskAction,
@@ -27,7 +28,8 @@ import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
+import { MentionInput, MentionText } from "@/features/mentions/mention-text";
 import { Avatar, SubteamDot } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { checkOff } from "@/lib/board";
@@ -203,6 +205,11 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   const { openTask } = useTaskDialog();
   const [, startTransition] = useTransition();
   const [task, apply] = useOptimistic(serverTask, (t, p: Patch) => ({ ...t, ...p }));
+  // Opening a card clears the reader's mentions on it.
+  const mentioned = ws.mentions.some((m) => m.kind === "task" && m.targetId === serverTask.id);
+  useEffect(() => {
+    if (mentioned) void markTaskMentionsReadAction(serverTask.id);
+  }, [mentioned, serverTask.id]);
   const subteam = ws.lookup.subteam(task.subteamId);
 
   // Every edit saves on its own, and only the fields it touches, like Trello.
@@ -591,19 +598,15 @@ function Description({ value, canEdit, onSave }: { value: string; canEdit: boole
       <SectionTitle icon={<FileText />}>Description</SectionTitle>
       {editing ? (
         <div className="flex flex-col gap-2">
-          <Textarea
+          <MentionInput
             autoFocus
-            aria-label="Description"
+            label="Description"
+            placeholder="Add more detail. @ to mention someone or a task."
             value={draft}
-            rows={5}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commit();
-              if (e.key === "Escape") {
-                e.preventDefault();
-                setEditing(false);
-              }
-            }}
+            className="min-h-28"
+            onChange={setDraft}
+            onSubmit={commit}
+            onEscape={() => setEditing(false)}
           />
           <div className="flex gap-2">
             <Button variant="primary" size="sm" onClick={commit}>
@@ -626,10 +629,10 @@ function Description({ value, canEdit, onSave }: { value: string; canEdit: boole
             value ? "hover:bg-hover" : "min-h-14 bg-hover text-fg-3 hover:bg-hover",
           )}
         >
-          {value || "Add more detail"}
+          {value ? <MentionText text={value} /> : "Add more detail"}
         </button>
       ) : (
-        <p className={cn("text-sm whitespace-pre-wrap", !value && "text-fg-3")}>{value || "No description."}</p>
+        <p className={cn("text-sm", !value && "text-fg-3")}>{value ? <MentionText text={value} /> : "No description."}</p>
       )}
     </section>
   );
@@ -787,19 +790,14 @@ function Comments({ task }: { task: Task }) {
       <div className="flex gap-2.5">
         <span className="mt-1 shrink-0"><Avatar name={ws.me.displayName} photoURL={ws.me.photoURL} size={28} /></span>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Textarea
-            aria-label="Write a comment"
-            placeholder="Write a comment"
-            rows={2}
+          <MentionInput
+            label="Write a comment"
+            placeholder="Write a comment. @ to mention someone."
             value={body}
-            className="min-h-0"
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                post();
-              }
-            }}
+            className="min-h-9"
+            onChange={setBody}
+            onSubmit={post}
+            enterSubmits
           />
           {body.trim() && (
             <Button variant="primary" size="sm" className="self-start" disabled={pending} onClick={post}>
@@ -822,7 +820,9 @@ function Comments({ task }: { task: Task }) {
                   <p className="text-xs text-fg-3">
                     <span className="font-medium text-fg">{author?.displayName ?? "Former member"}</span> {formatTimestamp(c.createdAt)}
                   </p>
-                  <p className="mt-1 rounded-md bg-hover px-3 py-2 text-sm whitespace-pre-wrap">{c.body}</p>
+                  <p className="mt-1 rounded-md bg-hover px-3 py-2 text-sm">
+                    <MentionText text={c.body} />
+                  </p>
                   {(mine || canModerate) && (
                     <button
                       type="button"

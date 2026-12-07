@@ -6,6 +6,8 @@ import { attachmentInput, commentInput, parse, taskFields, taskInput, taskStatus
 import { col, toTask } from "../collections";
 import { db } from "../firebase-admin";
 import { audit, NotFoundError, now } from "./common";
+import { notifyMentioned } from "./notifications";
+import { mentionedUsers } from "@/lib/mentions";
 
 /** Check that every referenced document exists, so a task can never point at nothing. */
 async function assertReferences(input: TaskInput, selfId?: string): Promise<void> {
@@ -77,6 +79,11 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
     const merged = parse(taskInput, { ...Object.fromEntries(EDITABLE.map((k) => [k, current[k as keyof Task]])), ...patch });
     await assertReferences(merged, taskId);
     const changes = Object.fromEntries(Object.keys(patch).map((k) => [k, merged[k as keyof TaskInput]]));
+    // People newly @mentioned in the description are told.
+    const before = new Set(mentionedUsers(current.description));
+    const added = "description" in changes ? mentionedUsers(merged.description).filter((uid) => !before.has(uid)) : [];
+    const notify = await notifyMentioned(tx, actor, added, { kind: "task", taskId, taskTitle: merged.title });
+    notify();
     tx.update(ref, {
       ...changes,
       ...("assigneeIds" in changes ? { assigneeId: FieldValue.delete() } : {}),
@@ -154,7 +161,10 @@ export async function addComment(actor: Actor, taskId: string, raw: unknown): Pr
   const { body } = parse(commentInput, raw);
   const task = col("tasks").doc(taskId);
   await db().runTransaction(async (tx) => {
-    if (!(await tx.get(task)).exists) throw new NotFoundError("Task");
+    const snap = await tx.get(task);
+    if (!snap.exists) throw new NotFoundError("Task");
+    const notify = await notifyMentioned(tx, actor, mentionedUsers(body), { kind: "task", taskId, taskTitle: String(snap.get("title") ?? "") });
+    notify();
     tx.set(comments(taskId).doc(), { authorId: actor.uid, body, createdAt: now() });
     // The count wakes open cards through live updates; updatedAt stays for real edits.
     tx.update(task, { commentCount: FieldValue.increment(1) });

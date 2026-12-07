@@ -6,9 +6,9 @@ import { listEvents, listJournalEntries, listMentions, getJournalEntry } from "@
 import { sendSubteamSummary, DiscordError } from "@/server/services/discord";
 import { createEvent } from "@/server/services/events";
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
-import { markMentionsRead } from "@/server/services/notifications";
+import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject } from "@/server/services/projects";
-import { createTask } from "@/server/services/tasks";
+import { addComment, createTask, deleteTask, updateTask } from "@/server/services/tasks";
 import { makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor;
@@ -67,7 +67,7 @@ describe("journal mentions", () => {
     const e = await createJournalEntry(exec, { date: "2027-01-10", title: "Pit plan" });
     const base = { date: "2027-01-10", title: "Pit plan", body: "" };
     await updateJournalEntry(exec, e.id, { ...base, body: `Ask ${at(member)} and ${at(mentor)} and ${at(exec)}`, base });
-    expect(await listMentions(member)).toMatchObject([{ entryId: e.id, entryTitle: "Pit plan", byName: exec.displayName }]);
+    expect(await listMentions(member)).toMatchObject([{ kind: "journal", targetId: e.id, title: "Pit plan", byName: exec.displayName }]);
     expect(await listMentions(mentor)).toHaveLength(1);
     expect(await listMentions(exec)).toHaveLength(0);
     // Saving again does not mention them again.
@@ -90,6 +90,30 @@ describe("journal mentions", () => {
     expect(await listMentions(member)).toHaveLength(1);
     await updateJournalEntry(exec, later.id, { ...lnow, visibleTo: "executive", base: lnow });
     expect(await listMentions(member)).toHaveLength(0);
+  });
+});
+
+describe("card mentions", () => {
+  it("tell people pinged in comments and descriptions, and clear when they open the card", async () => {
+    const mentor = await makeUser("mentor");
+    const at = (u: Actor) => `[@ id="user:${u.uid}" label="${u.displayName}"]`;
+    const t = await createTask(exec, { title: "Mount camera", subteamId: "programming" });
+    // Members can ping in comments. The writer is not told about their own ping.
+    await addComment(member, t.id, { body: `${at(exec)} can you check\nthe bracket? ${at(member)}` });
+    expect(await listMentions(exec)).toMatchObject([{ kind: "task", targetId: t.id, title: "Mount camera", byName: member.displayName }]);
+    expect(await listMentions(member)).toHaveLength(0);
+    // A description tells only the people newly added to it.
+    await updateTask(exec, t.id, { description: `Ask ${at(mentor)}` });
+    await updateTask(exec, t.id, { description: `Ask ${at(mentor)} and ${at(member)}` });
+    expect(await listMentions(mentor)).toHaveLength(1);
+    expect(await listMentions(member)).toHaveLength(1);
+    await markMentionsRead(member, t.id, "taskId");
+    expect(await listMentions(member)).toHaveLength(0);
+    await markAllMentionsRead(mentor);
+    expect(await listMentions(mentor)).toHaveLength(0);
+    // A deleted card's pings drop out.
+    await deleteTask(exec, t.id);
+    expect(await listMentions(exec)).toHaveLength(0);
   });
 });
 

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AtSign,
   CalendarDays,
   ChartGantt,
   FolderKanban,
@@ -50,7 +49,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
 }
 
 export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) {
-  const { me, subteams, mentions } = useWorkspace();
+  const { me, subteams } = useWorkspace();
   const isMentor = useCan("user:manage");
   const canAdmin = useCan("invitation:manage");
   const pathname = usePathname();
@@ -112,23 +111,6 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
               </NavLink>
             ))}
           </div>
-
-          {mentions.length > 0 && (
-            <div className="flex flex-col gap-px">
-              <p className="flex items-center gap-1.5 px-2 pb-1 text-2xs font-semibold tracking-wide text-fg-3 uppercase">
-                Mentions
-                <span className="tabular rounded-full bg-accent px-1.5 text-accent-fg">{mentions.length}</span>
-              </p>
-              {mentions.slice(0, 5).map((m) => (
-                <NavLink key={m.id} href={`/journal/${m.entryId}`} active={pathname === `/journal/${m.entryId}`}>
-                  <AtSign />
-                  <span className="truncate">
-                    {m.byName} in {m.entryTitle || "Untitled"}
-                  </span>
-                </NavLink>
-              ))}
-            </div>
-          )}
 
           <div className="flex flex-col gap-px">
             <p className="px-2 pb-1 text-2xs font-semibold tracking-wide text-fg-3 uppercase">Subteams</p>

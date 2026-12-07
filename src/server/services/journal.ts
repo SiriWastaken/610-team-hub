@@ -5,9 +5,10 @@ import { mentionedUsers } from "@/lib/mentions";
 import { mergeField, mergeText } from "@/lib/merge";
 import { assertCan, canSee, ForbiddenError } from "@/lib/permissions";
 import { journalInput, journalUpdate, parse } from "@/lib/validation";
-import { col, toJournal, toUser } from "../collections";
+import { col, toJournal } from "../collections";
 import { db } from "../firebase-admin";
 import { NotFoundError, now } from "./common";
+import { notifyMentioned } from "./notifications";
 
 type Stored = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo" | "updatedAt">;
 
@@ -46,8 +47,8 @@ export async function updateJournalEntry(actor: Actor, entryId: string, raw: unk
     const body = mergeText(normalizeMarkdown(from.body), normalizeMarkdown(mine.body), theirs.body);
     // Newly @mentioned people who can read the entry get told about it.
     const before = new Set(mentionedUsers(theirs.body));
-    const added = mentionedUsers(body).filter((uid) => !before.has(uid) && uid !== actor.uid);
-    const people = added.length ? (await tx.getAll(...added.map((uid) => col("users").doc(uid)))).filter((s) => s.exists).map(toUser) : [];
+    const added = mentionedUsers(body).filter((uid) => !before.has(uid));
+    const notify = await notifyMentioned(tx, actor, added, { kind: "journal", entryId, entryTitle: title }, visibleTo);
     tx.update(ref, {
       date: mergeField(from.date, mine.date, theirs.date),
       title,
@@ -57,8 +58,7 @@ export async function updateJournalEntry(actor: Actor, entryId: string, raw: unk
       updatedBy: actor.uid,
       updatedAt: now(),
     });
-    for (const p of people.filter((p) => !p.disabled && canSee(p.role, visibleTo)))
-      tx.create(col("notifications").doc(), { uid: p.uid, entryId, entryTitle: title, byName: actor.displayName, read: false, createdAt: now() });
+    notify();
   });
   const { date, title, body, folder, visibleTo, updatedAt } = toJournal(await ref.get());
   return { date, title, body, folder, visibleTo, updatedAt };

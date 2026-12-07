@@ -72,7 +72,7 @@ export function JournalEditor({
   }, []);
 
   // Opening an entry clears the reader's mentions in it.
-  const mentioned = ws.mentions.some((m) => m.entryId === entry.id);
+  const mentioned = ws.mentions.some((m) => m.kind === "journal" && m.targetId === entry.id);
   useEffect(() => {
     if (mentioned) void markMentionsReadAction(entry.id);
   }, [mentioned, entry.id]);

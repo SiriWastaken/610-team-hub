@@ -2,6 +2,7 @@
 
 import { Menu } from "lucide-react";
 import type { ReactNode } from "react";
+import { NotificationsBell } from "./notifications";
 import { useNavState } from "./nav-state";
 
 /** Compact, sticky page header. Holds the mobile menu button so every page gets it for free. */
@@ -22,7 +23,10 @@ export function PageHeader({ title, icon, children, meta }: { title: ReactNode; 
         <h1 className="truncate text-sm font-semibold">{title}</h1>
         {meta && <span className="hidden truncate text-sm text-fg-3 sm:inline">{meta}</span>}
       </div>
-      <div className="ml-auto flex items-center gap-1.5">{children}</div>
+      <div className="ml-auto flex items-center gap-1.5">
+        {children}
+        <NotificationsBell />
+      </div>
     </header>
   );
 }

@@ -8,7 +8,7 @@ import { runAction } from "@/server/action";
 import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
 import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
-import { markMentionsRead } from "@/server/services/notifications";
+import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import {
@@ -56,6 +56,8 @@ export const updateJournalAction = async (id: string, input: unknown) =>
   runAction((a) => updateJournalEntry(a, id, input), { refresh: false });
 export const deleteJournalAction = async (id: string) => runAction((a) => deleteJournalEntry(a, id));
 export const markMentionsReadAction = async (entryId: string) => runAction((a) => markMentionsRead(a, entryId));
+export const markTaskMentionsReadAction = async (taskId: string) => runAction((a) => markMentionsRead(a, taskId, "taskId"));
+export const markAllMentionsReadAction = async () => runAction((a) => markAllMentionsRead(a));
 
 export const createSubteamAction = async (input: unknown) => runAction((a) => createSubteam(a, input).then((s) => s.id));
 export const updateSubteamAction = async (id: string, input: unknown) => runAction((a) => updateSubteam(a, id, input));

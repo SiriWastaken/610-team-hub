@@ -314,11 +314,10 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   await page.keyboard.type(" Ask @memb");
   await page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /member/ }).first().click();
   await expect(page.getByTestId("save-state")).toContainText("Saved", { timeout: 10_000 });
-  const mentions = member.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /exec in Build session notes/ });
-  await expect(mentions).toBeVisible({ timeout: 10_000 });
-  await mentions.click();
+  await member.getByRole("button", { name: "Notifications, 1 unread" }).click({ timeout: 10_000 });
+  await member.getByRole("button", { name: /exec mentioned you in Build session notes/ }).click();
   await expect(member.getByRole("heading", { name: "Build session notes" })).toBeVisible();
-  await expect(mentions).toHaveCount(0, { timeout: 10_000 });
+  await expect(member.getByRole("button", { name: "Notifications", exact: true })).toBeVisible({ timeout: 10_000 });
   await member.close();
 });
 
@@ -433,6 +432,21 @@ test("changes appear on other people's open pages without a refresh", async ({ p
   await exec.getByLabel("Write a comment").fill("Starting on this tonight.");
   await exec.keyboard.press("Enter");
   await expect(page.getByRole("dialog").getByText("Starting on this tonight.")).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+
+  // A ping in a comment reaches the bell at the top right, live, in the person's colour.
+  await exec.getByLabel("Write a comment").click();
+  await exec.keyboard.type("@memb");
+  await exec.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /member/ }).first().click();
+  await exec.keyboard.type("can you take this?");
+  await exec.keyboard.press("Enter");
+  const chip = exec.getByRole("dialog").locator(".mention", { hasText: "@member" });
+  await expect(chip).toBeVisible();
+  await expect(chip).toHaveAttribute("style", /--sub-green/);
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click({ timeout: 10_000 });
+  await page.getByRole("button", { name: /exec mentioned you in Tune shooter feedforward/ }).click();
+  await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("Tune shooter feedforward");
+  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible({ timeout: 10_000 });
   await exec.close();
 });
 

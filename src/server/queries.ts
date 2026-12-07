@@ -88,11 +88,16 @@ export const listMentions = cache(async (actor: Actor) => {
   const snap = await col("notifications").where("uid", "==", actor.uid).where("read", "==", false).limit(50).get();
   const mentions = snap.docs.map(toMention);
   if (mentions.length === 0) return [];
-  // An entry deleted or restricted since then drops out.
-  const ids = [...new Set(mentions.map((m) => m.entryId))];
-  const entries = await db().getAll(...ids.map((id) => col("journal").doc(id)));
-  const visible = new Set(entries.filter((e) => e.exists && canSee(actor.role, toJournal(e).visibleTo, actor.admin)).map((e) => e.id));
-  return mentions.filter((m) => visible.has(m.entryId)).sort((a, b) => b.createdAt - a.createdAt);
+  // ponytail: up to 50 unread are read before this filter; mentions in hidden entries could crowd out visible ones.
+  // An entry deleted or restricted since then, or a deleted task, drops out.
+  const refs = [...new Map(mentions.map((m) => [`${m.kind}/${m.targetId}`, col(m.kind === "task" ? "tasks" : "journal").doc(m.targetId)])).values()];
+  const docs = await db().getAll(...refs);
+  const visible = new Set(
+    docs
+      .filter((d) => d.exists && (d.ref.parent.id === "tasks" || canSee(actor.role, toJournal(d).visibleTo, actor.admin)))
+      .map((d) => `${d.ref.parent.id === "tasks" ? "task" : "journal"}/${d.id}`),
+  );
+  return mentions.filter((m) => visible.has(`${m.kind}/${m.targetId}`)).sort((a, b) => b.createdAt - a.createdAt);
 });
 
 export async function listInvitations(actor: Actor) {
