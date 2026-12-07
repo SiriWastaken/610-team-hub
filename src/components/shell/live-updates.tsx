@@ -63,6 +63,9 @@ export function LiveUpdates() {
       // Held until this tab closes; then the browser hands the lock, and the stream, to another tab.
       navigator.locks
         .request(CHANNEL, { signal: stop.signal }, () => {
+          // The lock can be granted just after this component unmounted (React runs effects twice in
+          // development); a stream opened then would hold the lock forever on a closed channel.
+          if (stop.signal.aborted) return;
           listen();
           return new Promise<void>((resolve) => stop.signal.addEventListener("abort", () => resolve()));
         })
