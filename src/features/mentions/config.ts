@@ -1,7 +1,7 @@
 import type { FullWorkspace } from "@/components/shell/workspace";
 import type { TaskDefaults } from "@/features/tasks/task-dialog";
 import type { Role } from "@/lib/domain";
-import { mentionLabel, mentionTone } from "@/lib/mentions";
+import { mentionLabel } from "@/lib/mentions";
 import { canSee } from "@/lib/permissions";
 import { renderMentionMenu, type MentionItem } from "./menu";
 
@@ -25,12 +25,9 @@ export function mentionOptions(live: MentionLive) {
   return {
     HTMLAttributes: { class: "mention" },
     renderText: ({ node }: { node: { attrs: Record<string, string> } }) => `@${node.attrs.label}`,
-    // Coloured when drawn: people by role, tasks by subteam. Tasks drop the @ and lead with a dot instead.
-    renderHTML: ({ options, node }: { options: { HTMLAttributes: Record<string, string> }; node: { attrs: Record<string, string> } }) => {
-      const id = String(node.attrs.id ?? "");
-      const tone = mentionTone(id, live.ws.lookup);
-      return ["span", { ...options.HTMLAttributes, style: `--tone: var(--sub-${tone})` }, `${id.startsWith("task:") ? "" : "@"}${node.attrs.label}`] as const;
-    },
+    // Tasks drop the @ and lead with a dot instead. Colours come from MentionTones.
+    renderHTML: ({ options, node }: { options: { HTMLAttributes: Record<string, string> }; node: { attrs: Record<string, string> } }) =>
+      ["span", options.HTMLAttributes, `${String(node.attrs.id).startsWith("task:") ? "" : "@"}${node.attrs.label}`] as const,
     suggestion: {
       char: "@",
       allowSpaces: true,

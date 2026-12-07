@@ -3,6 +3,7 @@ import { NavStateProvider } from "@/components/shell/nav-state";
 import { Sidebar } from "@/components/shell/sidebar";
 import { LiveUpdates } from "@/components/shell/live-updates";
 import { WorkspaceProvider } from "@/components/shell/workspace";
+import { MentionTones } from "@/features/mentions/tones";
 import { TaskDialogProvider } from "@/features/tasks/task-dialog";
 import { todayIn } from "@/lib/dates";
 import { listAllTasks, listMentions, listProjects, listSubteams, listUsers } from "@/server/queries";
@@ -41,6 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <CommandPalette />
         <LiveUpdates />
+        <MentionTones />
         </TaskDialogProvider>
       </NavStateProvider>
     </WorkspaceProvider>

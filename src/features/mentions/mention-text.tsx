@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/shell/workspace";
 import { cn } from "@/components/ui/cn";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import { mentionTone, splitMentions } from "@/lib/mentions";
+import { splitMentions } from "@/lib/mentions";
 import { mentionContent, mentionOptions, type MentionLive } from "./config";
 import type { MentionItem } from "./menu";
 
@@ -144,20 +144,17 @@ export function MentionInput({
 
 /** Plain text with its mentions drawn as chips. A task chip opens the task. */
 export function MentionText({ text, className }: { text: string; className?: string }) {
-  const ws = useWorkspace();
   const { openTask } = useTaskDialog();
   return (
     <span className={cn("whitespace-pre-wrap", className)}>
       {splitMentions(text).map((p, i) => {
         if ("text" in p) return p.text;
-        const tone = mentionTone(p.id, ws.lookup);
         const task = p.id.startsWith("task:");
         return (
           <span
             key={i}
             className="mention"
             data-id={p.id}
-            style={{ ["--tone" as string]: `var(--sub-${tone})` }}
             onClick={
               task
                 ? (e) => {

@@ -45,9 +45,11 @@ export function Popover({
       stop();
       const a = live.anchor();
       if (!isOpen || !a) return;
+      // Hidden until placed, so it never flashes in the corner.
+      el.style.visibility = "hidden";
       stop = autoUpdate(a, el, () =>
         computePosition(a, el, { strategy: "fixed", placement, middleware: [offset(6), flip(), shift({ padding: 8 })] }).then(({ x, y }) =>
-          Object.assign(el.style, { left: `${x}px`, top: `${y}px` }),
+          Object.assign(el.style, { left: `${x}px`, top: `${y}px`, visibility: "" }),
         ),
       );
     };

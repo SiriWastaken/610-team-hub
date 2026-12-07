@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkOff, columnAt, orderBetween, slotIndex } from "@/lib/board";
+import { applyChecklistOp, checklistProgress } from "@/lib/checklists";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
@@ -216,5 +217,19 @@ describe("board order", () => {
     expect(columnAt(cols, 108)).toBe(1);
     expect(columnAt(cols, 900)).toBe(1);
     expect(columnAt([], 5)).toBe(-1);
+  });
+});
+
+describe("checklists", () => {
+  it("adds, ticks, edits and removes by id, and ignores changes to lists someone else deleted", () => {
+    let lists = applyChecklistOp([], { op: "addList", listId: "a", title: "Wiring" });
+    lists = applyChecklistOp(lists, { op: "addItem", listId: "a", itemId: "1", text: "Crimp" });
+    lists = applyChecklistOp(lists, { op: "addItem", listId: "a", itemId: "2", text: "Label" });
+    lists = applyChecklistOp(lists, { op: "toggleItem", listId: "a", itemId: "2", done: true });
+    lists = applyChecklistOp(lists, { op: "editItem", listId: "a", itemId: "1", text: "Crimp PWM" });
+    expect(lists).toEqual([{ id: "a", title: "Wiring", items: [{ id: "1", text: "Crimp PWM", done: false }, { id: "2", text: "Label", done: true }] }]);
+    expect(checklistProgress(lists)).toEqual({ done: 1, total: 2 });
+    expect(applyChecklistOp(lists, { op: "addItem", listId: "gone", itemId: "3", text: "x" })).toEqual(lists);
+    expect(applyChecklistOp(lists, { op: "deleteList", listId: "a" })).toEqual([]);
   });
 });

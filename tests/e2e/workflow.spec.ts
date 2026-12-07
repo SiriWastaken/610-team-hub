@@ -89,8 +89,21 @@ test("executive creates a project and tasks, edits, completes, and the views agr
       attachments: [expect.objectContaining({ kind: "drive", title: "Swerve characterization" })],
       commentCount: 1,
     });
+  // Checklists: the first item is ready to type, Enter keeps going, ticks fill the bar.
+  await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Checklist" }).click();
+  await expect(card.getByLabel("Add an item")).toBeFocused();
+  await page.keyboard.type("Characterize modules");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Tune on carpet");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(card.getByLabel("Add an item")).toHaveCount(0);
+  await card.getByRole("checkbox", { name: "Characterize modules" }).click();
+  await expect(card.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("aria-valuenow", "50");
+  await expect.poll(async () => (await saved("Tune swerve module PID")())?.checklists?.[0]?.items?.length).toBe(2);
   await shot(page, "02b-card");
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Tune swerve module PID/ }).getByLabel("Checklist: 1 of 2 done")).toBeVisible();
 
   await newTask("Write auto routines");
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dates" }).click();
@@ -196,7 +209,7 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect.poll(async () => (await order())[0]).toBe(second);
 
   // List view still exists and remembers the choice.
-  await page.getByRole("button", { name: "List" }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByLabel("Status of Write three-piece auto")).toBeVisible();
   await page.getByRole("button", { name: "Board" }).click();
 });
@@ -300,6 +313,7 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   await expect(entry.locator(".mention")).toHaveCount(3);
   // The note keeps its words; the task is linked right after them.
   await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/Next: tune PID on carpet\. \[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
+  await shot(page, "06-journal-mentions");
   // Clicking a task mention opens the task.
   await entry.locator(".mention", { hasText: "Tune swerve module PID" }).click();
   await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Tune swerve module PID");
@@ -442,8 +456,11 @@ test("changes appear on other people's open pages without a refresh", async ({ p
   await exec.keyboard.press("Enter");
   const chip = exec.getByRole("dialog").locator(".mention", { hasText: "@member" });
   await expect(chip).toBeVisible();
-  await expect(chip).toHaveAttribute("style", /--sub-green/);
+  const tone = await chip.evaluate((el) => [getComputedStyle(el).getPropertyValue("--tone"), getComputedStyle(el).getPropertyValue("--sub-green")]);
+  expect(tone[0]).toBe(tone[1]);
   await page.getByRole("button", { name: "Notifications, 1 unread" }).click({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: /exec mentioned you in Tune shooter feedforward/ })).toBeVisible();
+  await shot(page, "07-bell");
   await page.getByRole("button", { name: /exec mentioned you in Tune shooter feedforward/ }).click();
   await expect(page.getByRole("dialog").getByLabel("Title")).toHaveValue("Tune shooter feedforward");
   await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible({ timeout: 10_000 });

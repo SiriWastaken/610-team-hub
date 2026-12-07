@@ -20,6 +20,7 @@ import {
   joinTask,
   listComments,
   removeAttachment,
+  updateChecklist,
   setTaskStatus,
   updateTask,
 } from "@/server/services/tasks";
@@ -39,6 +40,7 @@ export const listCommentsAction = async (taskId: string) => runAction((a) => lis
 export const addCommentAction = async (taskId: string, body: string) => runAction((a) => addComment(a, taskId, { body }));
 export const deleteCommentAction = async (taskId: string, commentId: string) => runAction((a) => deleteComment(a, taskId, commentId));
 export const addAttachmentAction = async (taskId: string, input: unknown) => runAction((a) => addAttachment(a, taskId, input));
+export const updateChecklistAction = async (taskId: string, op: unknown) => runAction((a) => updateChecklist(a, taskId, op));
 export const removeAttachmentAction = async (taskId: string, id: string) => runAction((a) => removeAttachment(a, taskId, id));
 
 export const createProjectAction = async (input: unknown) => runAction((a) => createProject(a, input).then((p) => p.id));

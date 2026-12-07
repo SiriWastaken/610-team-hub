@@ -2,7 +2,8 @@ import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import type { Actor, Attachment, Task, TaskComment, TaskStatus } from "@/lib/domain";
 import { assertCan, can, ForbiddenError } from "@/lib/permissions";
-import { attachmentInput, commentInput, parse, taskFields, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
+import { applyChecklistOp, CHECKLIST_LIMITS } from "@/lib/checklists";
+import { attachmentInput, checklistOp, commentInput, parse, taskFields, taskInput, taskStatusInput, ValidationError, type TaskInput } from "@/lib/validation";
 import { col, toTask } from "../collections";
 import { db } from "../firebase-admin";
 import { audit, NotFoundError, now } from "./common";
@@ -49,6 +50,7 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
   await ref.set({
     ...input,
     attachments: [],
+    checklists: [],
     commentCount: 0,
     // New tasks go to the end of their column unless the board placed them.
     order: input.order ?? Date.now(),
@@ -181,6 +183,24 @@ export async function deleteComment(actor: Actor, taskId: string, commentId: str
     }
     tx.delete(ref);
     tx.update(col("tasks").doc(taskId), { commentCount: FieldValue.increment(-1) });
+  });
+}
+
+// ---- Checklists: executives shape them; anyone who can join a card can tick items off. ----
+
+export async function updateChecklist(actor: Actor, taskId: string, raw: unknown): Promise<void> {
+  const op = parse(checklistOp, raw);
+  assertCan(actor.role, op.op === "toggleItem" ? "task:join" : "task:write", actor.admin);
+  const ref = col("tasks").doc(taskId);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Task");
+    const lists = toTask(snap).checklists;
+    const full =
+      (op.op === "addList" && lists.length >= CHECKLIST_LIMITS.lists) ||
+      (op.op === "addItem" && (lists.find((l) => l.id === op.listId)?.items.length ?? 0) >= CHECKLIST_LIMITS.items);
+    if (full) throw new ValidationError(`A card can have ${CHECKLIST_LIMITS.lists} checklists of ${CHECKLIST_LIMITS.items} items`, {});
+    tx.update(ref, { checklists: applyChecklistOp(lists, op), updatedBy: actor.uid, updatedAt: now() });
   });
 }
 

@@ -8,7 +8,7 @@ import { createEvent } from "@/server/services/events";
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject } from "@/server/services/projects";
-import { addComment, createTask, deleteTask, updateTask } from "@/server/services/tasks";
+import { addComment, createTask, deleteTask, updateChecklist, updateTask } from "@/server/services/tasks";
 import { makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor;
@@ -115,6 +115,22 @@ describe("card mentions", () => {
     await deleteTask(exec, t.id);
     expect(await listMentions(exec)).toHaveLength(0);
   });
+});
+
+describe("checklists", () => {
+  it("keep every tick when people work through a list at once; members tick but do not change the list", async () => {
+    const t = await createTask(exec, { title: "Wire robot", subteamId: "programming" });
+    await updateChecklist(exec, t.id, { op: "addList", listId: "l1", title: "Wiring" });
+    for (const id of ["a", "b", "c"]) await updateChecklist(exec, t.id, { op: "addItem", listId: "l1", itemId: id, text: `Item ${id}` });
+    await Promise.all([
+      updateChecklist(member, t.id, { op: "toggleItem", listId: "l1", itemId: "a", done: true }),
+      updateChecklist(exec, t.id, { op: "toggleItem", listId: "l1", itemId: "c", done: true }),
+    ]);
+    const stored = (await db().doc(`tasks/${t.id}`).get()).get("checklists");
+    expect(stored[0].items.map((i: { id: string; done: boolean }) => `${i.id}:${i.done}`).sort()).toEqual(["a:true", "b:false", "c:true"]);
+    await expect(updateChecklist(member, t.id, { op: "addItem", listId: "l1", itemId: "d", text: "x" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateChecklist(exec, t.id, { op: "addItem", listId: "l1", itemId: "e", text: "  " })).rejects.toThrow("Item is required");
+  }, 20_000);
 });
 
 describe("calendar retrieval", () => {

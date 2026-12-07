@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, FileText, FolderKanban, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarDays, Check, SquareCheckBig, FileText, FolderKanban, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -22,8 +22,11 @@ import {
   markTaskMentionsReadAction,
   removeAttachmentAction,
   setTaskStatusAction,
+  updateChecklistAction,
   updateTaskAction,
 } from "@/app/actions";
+import { applyChecklistOp } from "@/lib/checklists";
+import type { ChecklistOp } from "@/lib/validation";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -41,6 +44,7 @@ import {
   TASK_PRIORITIES,
   TASK_STATUSES,
   type ActionResult,
+  type Checklist,
   type Task,
   type TaskComment,
   type TaskStatus,
@@ -186,13 +190,14 @@ function CardDialog({ taskId, onClose }: { taskId: string; onClose: () => void }
   return <Card task={task} onClose={onClose} />;
 }
 
-type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn">>;
+type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn" | "checklists">>;
 
-type Section = "members" | "dates" | "project" | "dependencies" | "attachments";
+type Section = "members" | "dates" | "project" | "checklist" | "dependencies" | "attachments";
 const SECTIONS: { key: Section; label: string; icon: ReactNode }[] = [
   { key: "members", label: "Members", icon: <UserPlus /> },
   { key: "dates", label: "Dates", icon: <CalendarDays /> },
   { key: "project", label: "Project", icon: <FolderKanban /> },
+  { key: "checklist", label: "Checklist", icon: <SquareCheckBig /> },
   { key: "dependencies", label: "Dependency", icon: <GitBranch /> },
   { key: "attachments", label: "Attachment", icon: <Paperclip /> },
 ];
@@ -249,6 +254,8 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
     members: task.assigneeIds.length > 0,
     dates: Boolean(task.startDate || task.dueDate),
     project: Boolean(task.projectId),
+    // Each click adds another checklist, so the button stays.
+    checklist: false,
     dependencies: task.dependsOn.length > 0 || blocked,
     attachments: task.attachments.length > 0,
   };
@@ -257,6 +264,16 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
   if (!canEdit && canJoin) show.members = true;
   const opened = (key: Section) => shown.includes(key) && !has[key];
   const addable = canEdit ? SECTIONS.filter(({ key }) => !show[key]) : [];
+
+  // A new checklist opens ready for its first item.
+  const [newList, setNewList] = useState<string | null>(null);
+  const checklist = (op: ChecklistOp) => save({ checklists: applyChecklistOp(task.checklists, op) }, () => updateChecklistAction(task.id, op));
+  const addSection = (key: Section) => {
+    if (key !== "checklist") return setShown((s) => [...s, key]);
+    const listId = crypto.randomUUID();
+    setNewList(listId);
+    void checklist({ op: "addList", listId, title: "Checklist" });
+  };
 
   const toggleDone = () => {
     const { status, order } = checkOff(task, ws.tasks.filter((t) => t.subteamId === task.subteamId));
@@ -285,7 +302,7 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
       {addable.length > 0 && (
         <div role="toolbar" aria-label="Add to card" className="mt-4 ml-8 flex flex-wrap gap-1.5">
           {addable.map(({ key, label, icon }) => (
-            <Button key={key} size="sm" onClick={() => setShown((s) => [...s, key])}>
+            <Button key={key} size="sm" onClick={() => addSection(key)}>
               {icon}
               {label}
             </Button>
@@ -329,6 +346,9 @@ function Card({ task: serverTask, onClose }: { task: Task; onClose: () => void }
             </div>
           )}
           <Description value={task.description} canEdit={canEdit} onSave={(description) => save({ description })} />
+          {task.checklists.map((l) => (
+            <ChecklistBlock key={l.id} list={l} canEdit={canEdit} canTick={canEdit || canJoin} autoAdd={l.id === newList} onOp={checklist} />
+          ))}
           {show.dependencies && (
             <Dependencies task={task} canEdit={canEdit} initialOpen={opened("dependencies")} onChange={(dependsOn) => save({ dependsOn })} />
           )}
@@ -634,6 +654,190 @@ function Description({ value, canEdit, onSave }: { value: string; canEdit: boole
       ) : (
         <p className={cn("text-sm", !value && "text-fg-3")}>{value ? <MentionText text={value} /> : "No description."}</p>
       )}
+    </section>
+  );
+}
+
+/** One checklist, like Trello's: a progress bar, items to tick, and "Add an item" that stays open for the next one. */
+function ChecklistBlock({
+  list,
+  canEdit,
+  canTick,
+  autoAdd,
+  onOp,
+}: {
+  list: Checklist;
+  canEdit: boolean;
+  canTick: boolean;
+  autoAdd: boolean;
+  onOp: (op: ChecklistOp) => Promise<boolean>;
+}) {
+  const [adding, setAdding] = useState(autoAdd);
+  const [text, setText] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [hideDone, setHideDone] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const done = list.items.filter((i) => i.done).length;
+  const pct = list.items.length ? Math.round((done / list.items.length) * 100) : 0;
+  const items = hideDone ? list.items.filter((i) => !i.done) : list.items;
+  // Escape closes the field, not the card.
+  const escape = (e: React.KeyboardEvent, close: () => void) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    close();
+  };
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    void onOp({ op: "addItem", listId: list.id, itemId: crypto.randomUUID(), text: t });
+  };
+
+  return (
+    <section aria-label={list.title}>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <SquareCheckBig className="size-4 shrink-0 text-fg-3" />
+        {renaming ? (
+          <Input
+            autoFocus
+            aria-label="Checklist name"
+            defaultValue={list.title}
+            className="h-7"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              escape(e, () => setRenaming(false));
+            }}
+            onBlur={(e) => {
+              const title = e.currentTarget.value.trim();
+              if (title && title !== list.title) void onOp({ op: "renameList", listId: list.id, title });
+              setRenaming(false);
+            }}
+          />
+        ) : (
+          <h3>
+            <button type="button" disabled={!canEdit} onClick={() => setRenaming(true)} className="rounded text-left enabled:hover:underline">
+              {list.title}
+            </button>
+          </h3>
+        )}
+        <span className="ml-auto flex shrink-0 gap-1">
+          {done > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setHideDone((h) => !h)}>
+              {hideDone ? `Show checked (${done})` : "Hide checked"}
+            </Button>
+          )}
+          {canEdit &&
+            (confirmDelete ? (
+              <>
+                <Button variant="danger" size="sm" onClick={() => void onOp({ op: "deleteList", listId: list.id })}>
+                  Delete checklist
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                  Keep
+                </Button>
+              </>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => (list.items.length ? setConfirmDelete(true) : onOp({ op: "deleteList", listId: list.id }))}>
+                Delete
+              </Button>
+            ))}
+        </span>
+      </div>
+      <div className="flex items-center gap-2.5">
+        <span className="tabular w-8 shrink-0 text-right text-xs text-fg-3">{pct}%</span>
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover" role="progressbar" aria-label={`${list.title} progress`} aria-valuenow={pct}>
+          <div className={cn("h-full rounded-full transition-[width] duration-300", pct === 100 ? "bg-accent" : "bg-fg-3")} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      <ul className="mt-2 flex flex-col">
+        {items.map((item) => (
+          <li key={item.id} className="group/item flex min-h-8 items-start gap-2.5 rounded-md py-1 pr-1 pl-2.5 hover:bg-hover">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={item.done}
+              aria-label={item.text}
+              disabled={!canTick}
+              onClick={() => void onOp({ op: "toggleItem", listId: list.id, itemId: item.id, done: !item.done })}
+              className={cn(
+                "mt-0.5 grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors",
+                item.done ? "border-accent bg-accent text-accent-fg" : "border-line-strong bg-surface enabled:hover:border-accent",
+              )}
+            >
+              {item.done && <Check className="size-3" strokeWidth={3} />}
+            </button>
+            {editing === item.id ? (
+              <Input
+                autoFocus
+                aria-label="Edit item"
+                defaultValue={item.text}
+                className="h-7 flex-1"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  escape(e, () => setEditing(null));
+                }}
+                onBlur={(e) => {
+                  const t = e.currentTarget.value.trim();
+                  if (t && t !== item.text) void onOp({ op: "editItem", listId: list.id, itemId: item.id, text: t });
+                  setEditing(null);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => setEditing(item.id)}
+                className={cn("min-w-0 flex-1 text-left text-sm break-words", item.done && "text-fg-3 line-through")}
+              >
+                {item.text}
+              </button>
+            )}
+            {canEdit && editing !== item.id && (
+              <button
+                type="button"
+                aria-label={`Delete ${item.text}`}
+                onClick={() => void onOp({ op: "deleteItem", listId: list.id, itemId: item.id })}
+                className="grid size-6 shrink-0 place-items-center rounded text-fg-3 opacity-0 group-hover/item:opacity-100 hover:text-danger focus-visible:opacity-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </li>
+        ))}
+        {hideDone && items.length === 0 && <li className="py-1 pl-2.5 text-sm text-fg-3">Everything here is checked.</li>}
+      </ul>
+      {canEdit &&
+        (adding ? (
+          <form
+            className="mt-1 flex flex-col gap-2 pl-8"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label="Add an item"
+              placeholder="Add an item"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => escape(e, () => setAdding(false))}
+            />
+            <div className="flex gap-2">
+              <Button variant="primary" size="sm" type="submit" disabled={!text.trim()}>
+                Add
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Button size="sm" className="mt-1 ml-8" onClick={() => setAdding(true)}>
+            Add an item
+          </Button>
+        ))}
     </section>
   );
 }

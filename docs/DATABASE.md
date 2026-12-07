@@ -53,6 +53,7 @@ Deleting a subteam (mentor only, requires typing its name) deletes its tasks.
 | assigneeIds | string[] | members on the card (at most 10, must exist). Older documents with a single `assigneeId` are read as a one-item list and converted on their next member change |
 | order | number | position in its board column; new cards get `Date.now()`, inserts take the midpoint of their neighbours |
 | attachments | `{ id, url, title, kind, addedBy, addedAt }[]` | links only (http or https, at most 20); `kind` is `drive` for drive.google.com and docs.google.com |
+| checklists | `{ id, title, items: { id, text, done }[] }[]` | at most 10 lists of 100 items; changed one operation at a time in a transaction (add, rename, tick, edit, delete), so two people ticking items never undo each other. Executives and mentors shape lists; members can tick items. Missing on older tasks, read as none |
 | commentCount | number | kept in step with the `comments` subcollection, so open cards refresh when someone comments |
 | dependsOn | string[] | task IDs (at most 20, must exist); a task cannot depend on itself; drawn as arrows on the timeline |
 | createdBy, updatedBy | uid | |

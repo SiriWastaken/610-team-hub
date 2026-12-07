@@ -15,6 +15,7 @@ export function task(over: Partial<Task> = {}): Task {
     projectId: null,
     assigneeIds: [],
     attachments: [],
+    checklists: [],
     commentCount: 0,
     dependsOn: [],
     order: n,

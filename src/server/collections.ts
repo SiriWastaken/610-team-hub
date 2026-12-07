@@ -110,6 +110,15 @@ export function toTask(s: Snap): Task {
           addedAt: typeof a.addedAt === "number" ? a.addedAt : 0,
         }))
       : [],
+    checklists: Array.isArray(d.checklists)
+      ? d.checklists.map((l: Record<string, unknown>) => ({
+          id: str(l.id),
+          title: str(l.title),
+          items: Array.isArray(l.items)
+            ? l.items.map((i: Record<string, unknown>) => ({ id: str(i.id), text: str(i.text), done: i.done === true }))
+            : [],
+        }))
+      : [],
     commentCount: typeof d.commentCount === "number" ? Math.max(0, d.commentCount) : 0,
     dependsOn: Array.isArray(d.dependsOn) ? d.dependsOn.filter((x): x is string => typeof x === "string") : [],
     order: typeof d.order === "number" ? d.order : ms(d.createdAt),

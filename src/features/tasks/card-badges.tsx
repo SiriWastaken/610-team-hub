@@ -1,10 +1,11 @@
 "use client";
 
-import { AlignLeft, Clock, MessageSquare, Paperclip } from "lucide-react";
+import { AlignLeft, Clock, MessageSquare, Paperclip, SquareCheckBig } from "lucide-react";
 import { useWorkspace } from "@/components/shell/workspace";
 import { cn } from "@/components/ui/cn";
 import { Avatar } from "@/components/ui/icons";
 import { diffDays, formatDate } from "@/lib/dates";
+import { checklistProgress } from "@/lib/checklists";
 import type { Task } from "@/lib/domain";
 
 /** The small row under a card title: priority, due date, details, comments, links, people. Renders nothing when there is nothing to say. */
@@ -15,7 +16,9 @@ export function CardBadges({ task }: { task: Task }) {
   const project = ws.lookup.project(task.projectId);
   const urgent = !done && (task.priority === "urgent" || task.priority === "high");
   const days = task.dueDate ? diffDays(ws.today, task.dueDate) : null;
-  if (!urgent && !task.dueDate && !task.description && !task.commentCount && !task.attachments.length && people.length === 0 && !project) return null;
+  const checks = checklistProgress(task.checklists);
+  if (!urgent && !task.dueDate && !task.description && !task.commentCount && !task.attachments.length && !checks.total && people.length === 0 && !project)
+    return null;
 
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-3">
@@ -47,6 +50,15 @@ export function CardBadges({ task }: { task: Task }) {
         <span className="tabular flex items-center gap-0.5" aria-label={`${task.attachments.length} attachments`}>
           <Paperclip className="size-3" />
           {task.attachments.length}
+        </span>
+      )}
+      {checks.total > 0 && (
+        <span
+          className={cn("tabular flex items-center gap-1 rounded px-1 py-px", checks.done === checks.total && "bg-accent-soft text-accent-text")}
+          aria-label={`Checklist: ${checks.done} of ${checks.total} done`}
+        >
+          <SquareCheckBig className="size-3" />
+          {checks.done}/{checks.total}
         </span>
       )}
       {project && <span className="min-w-0 truncate">{project.name}</span>}

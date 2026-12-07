@@ -46,6 +46,22 @@ export const attachmentInput = z.object({
   title: text(200).default(""),
 });
 
+const listId = { listId: id };
+const itemId = { listId: id, itemId: id };
+const listTitle = required("Checklist name", 100);
+const itemText = required("Item", 500);
+/** One change to a card's checklists; see applyChecklistOp. New lists and items carry the id the card made for them. */
+export const checklistOp = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("addList"), ...listId, title: listTitle }),
+  z.object({ op: z.literal("renameList"), ...listId, title: listTitle }),
+  z.object({ op: z.literal("deleteList"), ...listId }),
+  z.object({ op: z.literal("addItem"), ...itemId, text: itemText }),
+  z.object({ op: z.literal("editItem"), ...itemId, text: itemText }),
+  z.object({ op: z.literal("toggleItem"), ...itemId, done: z.boolean() }),
+  z.object({ op: z.literal("deleteItem"), ...itemId }),
+]);
+export type ChecklistOp = z.infer<typeof checklistOp>;
+
 export const taskStatusInput = z.object({ taskId: id, status: z.enum(TASK_STATUSES), order: z.number().finite().optional() });
 
 export const projectInput = z.object({

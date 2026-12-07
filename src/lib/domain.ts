@@ -102,6 +102,7 @@ export interface Task {
   assigneeIds: string[];
   dependsOn: string[];
   attachments: Attachment[];
+  checklists: Checklist[];
   commentCount: number;
   /** Position within its board column, ascending. Defaults to createdAt (ms) for older tasks. */
   order: number;
@@ -110,6 +111,18 @@ export interface Task {
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
+}
+
+export interface Checklist {
+  id: string;
+  title: string;
+  items: ChecklistItem[];
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
 }
 
 export interface Attachment {
