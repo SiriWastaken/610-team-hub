@@ -12,7 +12,7 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
 }
 initializeApp({ projectId: process.env.GCLOUD_PROJECT ?? "demo-teamhub" });
 const db: Firestore = getFirestore();
-const COLLECTIONS = ["tasks", "projects", "events", "journal", "users", "subteams"];
+const COLLECTIONS = ["tasks", "projects", "events", "journal", "users", "subteams", "resources", "agendas", "agendaItems"];
 
 async function wipe() {
   let n = 0;
@@ -143,6 +143,18 @@ const JOURNAL: [daysAgo: number, title: string, who: string, body: string][] = [
   [5, "Programming check-in", "arjun", "Drivetrain code compiles on the new WPILib beta. Path following works in simulation but overshoots the last waypoint on the real robot. Daniel is tuning the rotation PID next."],
 ];
 
+const ROBOTS = ["Comp bot", "Practice bot", "Drivebase prototype"];
+// Today's agenda, published, and tomorrow's, still a draft: [day, title, start, end, category, robots (by index), subteams, location].
+const AGENDA: [number, string, string, string, string, number[], string[], string][] = [
+  [0, "Stand-up", "15:30", "15:45", "meeting", [], [], "Shop"],
+  [0, "Intake rebuild", "15:45", "18:00", "build", [0], ["manufacturing", "design"], "Shop"],
+  [0, "Auto path tuning", "16:00", "17:30", "testing", [1], ["programming"], "Gym"],
+  [0, "Drive practice", "18:00", "19:30", "drive_practice", [0], ["strategy-scouting"], "Gym"],
+  [0, "Dinner", "17:30", "18:00", "break", [], [], "Cafeteria"],
+  [1, "Wiring review", "15:30", "16:30", "build", [1], ["electrical"], "Shop"],
+  [1, "Swerve module test", "16:30", "18:00", "testing", [2], ["programming", "design"], "Shop"],
+];
+
 if (process.argv.includes("--wipe")) {
   console.log(`seed-demo: removed ${await wipe()} demo documents.`);
   process.exit(0);
@@ -213,5 +225,17 @@ for (const [i, [daysAgo, title, who, body]] of JOURNAL.entries())
     date: day(-daysAgo), title, body, authorId: uid(who), updatedBy: uid(who),
     createdAt: ago(daysAgo), updatedAt: ago(daysAgo), demo: true,
   });
+for (const [i, name] of ROBOTS.entries())
+  batch.set(db.doc(`resources/demo-robot-${i}`), { name, kind: "robot", archived: false, order: i + 1, createdAt: ago(30), updatedAt: ago(30), demo: true });
+for (const d of [0, 1])
+  batch.set(db.doc(`agendas/${day(d)}`), {
+    date: day(d), status: d === 0 ? "published" : "draft", publishedAt: d === 0 ? ago(1) : null, publishedBy: d === 0 ? admin : null, updatedAt: ago(1), demo: true,
+  });
+for (const [i, [d, title, startTime, endTime, category, robots, subteamIds, location]] of AGENDA.entries())
+  batch.set(db.doc(`agendaItems/demo-agenda-${i}`), {
+    date: day(d), title, description: "", startTime, endTime, location, category, notes: "",
+    resourceIds: robots.map((r) => `demo-robot-${r}`), subteamIds, rev: 1,
+    createdBy: admin, updatedBy: admin, createdAt: ago(1), updatedAt: ago(1), demo: true,
+  });
 await batch.commit();
-console.log(`seed-demo: added ${PEOPLE.length} people, ${PROJECTS.length} projects, ${TASKS.length} tasks, ${EVENTS.length} events, ${JOURNAL.length} journal entries.`);
+console.log(`seed-demo: added ${PEOPLE.length} people, ${PROJECTS.length} projects, ${TASKS.length} tasks, ${EVENTS.length} events, ${JOURNAL.length} journal entries, ${ROBOTS.length} robots, ${AGENDA.length} agenda entries.`);
