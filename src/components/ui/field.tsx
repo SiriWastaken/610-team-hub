@@ -16,7 +16,7 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
 
 /** Fills its Field column by default (flex stretch); give it a width class elsewhere. */
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(control, "h-8 pr-7", className)} {...props} />;
+  return <select className={cn(control, "select-chevron h-8 pr-7", className)} {...props} />;
 }
 
 export function Field({

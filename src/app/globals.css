@@ -216,6 +216,15 @@ dialog[open] {
   scrollbar-color: var(--line-strong) transparent;
 }
 
+/* Selects draw the same small chevron as the rest of the app, not the browser's own. A grey between both themes' --fg-3, since a data URI cannot read a variable. */
+.select-chevron {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808185' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 0.875rem;
+}
+
 /* While a board card is dragged: one grabbing cursor everywhere and no text selection. */
 body.dragging-card,
 body.dragging-card * {
