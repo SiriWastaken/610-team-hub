@@ -74,6 +74,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
   const ordered = [...groups.values()].sort((a, b) => Number(a.id === "none") - Number(b.id === "none"));
   let row = 0;
   for (const g of ordered) {
+    g.bars = followDependencies(g.bars);
     row++; // group header row
     for (const bar of g.bars) bar.row = row++;
   }
@@ -85,6 +86,28 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
     ),
   );
   return { groups: ordered, dependencies, unscheduled, outOfRange };
+}
+
+/**
+ * Reorders date-sorted bars so each task sits right under the task it waits on: a task is placed as soon
+ * as all its predecessors in the group are, and its ready dependents follow it before anything else.
+ * Unrelated tasks keep date order. Dependencies outside the group, and cycles, never block a task.
+ */
+function followDependencies(bars: GanttBar[]): GanttBar[] {
+  const ids = new Set(bars.map((b) => b.task.id));
+  const dependents = new Map<string, GanttBar[]>();
+  for (const b of bars) for (const id of b.task.dependsOn) if (ids.has(id)) dependents.set(id, [...(dependents.get(id) ?? []), b]);
+  const placed = new Set<string>();
+  const out: GanttBar[] = [];
+  const ready = (b: GanttBar) => !placed.has(b.task.id) && b.task.dependsOn.every((id) => !ids.has(id) || placed.has(id));
+  const place = (b: GanttBar) => {
+    placed.add(b.task.id);
+    out.push(b);
+    for (const next of dependents.get(b.task.id) ?? []) if (ready(next)) place(next);
+  };
+  for (const b of bars) if (ready(b)) place(b);
+  for (const b of bars) if (!placed.has(b.task.id)) place(b); // cycles
+  return out;
 }
 
 /**

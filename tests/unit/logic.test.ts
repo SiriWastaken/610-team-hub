@@ -100,6 +100,18 @@ describe("gantt layout", () => {
     expect(g.unscheduled).toBe(1);
     expect(g.outOfRange).toBe(1);
   });
+  it("puts each task right under the task it depends on, so arrows skip no unrelated rows", () => {
+    const design = task({ title: "Design", startDate: "2027-01-03", dueDate: "2027-01-05" });
+    const wiring = task({ title: "Wiring", startDate: "2027-01-04", dueDate: "2027-01-08" });
+    const build = task({ title: "Build", startDate: "2027-01-06", dueDate: "2027-01-07", dependsOn: [design.id] });
+    const test = task({ title: "Test", startDate: "2027-01-09", dueDate: "2027-01-09", dependsOn: [build.id, wiring.id] });
+    const order = (ts: typeof design[]) => buildGantt(ts, [], "2027-01-03", 14, TODAY).groups[0].bars.map((b) => b.task.title);
+    expect(order([test, wiring, build, design])).toEqual(["Design", "Build", "Wiring", "Test"]);
+    // A cycle still shows every task.
+    const x = task({ title: "X", startDate: "2027-01-03", dependsOn: ["y"] });
+    const y = task({ id: "y", title: "Y", startDate: "2027-01-04", dependsOn: [x.id] });
+    expect(order([x, y])).toEqual(["X", "Y"]);
+  });
   it("draws a task that starts and ends on the same day as a one-day bar, and only a lone date as a milestone", () => {
     const same = task({ startDate: "2027-01-05", dueDate: "2027-01-05" });
     const due = task({ dueDate: "2027-01-06" });
