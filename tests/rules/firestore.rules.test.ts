@@ -34,6 +34,11 @@ beforeEach(async () => {
     await setDoc(doc(fs, "notifications/n1"), { uid: "member", entryId: "open" });
     await setDoc(doc(fs, "journal/execs"), { title: "Budget", visibleTo: "executive" });
     await setDoc(doc(fs, "journal/mentors"), { title: "Reviews", visibleTo: "mentor" });
+    await setDoc(doc(fs, "resources/alpha"), { name: "Alpha", kind: "robot" });
+    await setDoc(doc(fs, "agendas/2027-01-09"), { date: "2027-01-09", status: "published" });
+    await setDoc(doc(fs, "agendas/2027-01-10"), { date: "2027-01-10", status: "draft" });
+    await setDoc(doc(fs, "agendaItems/live"), { date: "2027-01-09", title: "Drive practice", resourceIds: ["alpha"] });
+    await setDoc(doc(fs, "agendaItems/draft"), { date: "2027-01-10", title: "Auto tuning", resourceIds: ["alpha"] });
   });
 });
 
@@ -63,6 +68,18 @@ describe("reads", () => {
     await assertSucceeds(getDoc(doc(as("mentor"), "journal/mentors")));
     await assertFails(getDoc(doc(as("gone"), "journal/open")));
   });
+  it("agenda entries are readable by everyone once published, and by executives and mentors as drafts", async () => {
+    for (const uid of ["member", "exec", "mentor"]) {
+      await assertSucceeds(getDoc(doc(as(uid), "agendaItems/live")));
+      await assertSucceeds(getDoc(doc(as(uid), "agendas/2027-01-10")));
+      await assertSucceeds(getDoc(doc(as(uid), "resources/alpha")));
+    }
+    await assertFails(getDoc(doc(as("member"), "agendaItems/draft")));
+    await assertSucceeds(getDoc(doc(as("exec"), "agendaItems/draft")));
+    await assertSucceeds(getDoc(doc(as("mentor"), "agendaItems/draft")));
+    await assertFails(getDoc(doc(as("gone"), "agendaItems/live")));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "resources/alpha")));
+  });
   it("mentions are readable only by the person mentioned", async () => {
     await assertSucceeds(getDoc(doc(as("member"), "notifications/n1")));
     await assertFails(getDoc(doc(as("mentor"), "notifications/n1")));
@@ -87,6 +104,15 @@ describe("writes are server-only", () => {
       await assertFails(getDoc(doc(as(uid), "tasks/t1/comments/c1")));
       await assertFails(setDoc(doc(as(uid), "tasks/t1/comments/c2"), { body: "x", authorId: uid }));
       await assertFails(deleteDoc(doc(as(uid), "tasks/t1/comments/c1")));
+    }
+  });
+  it("no client can book a robot, publish an agenda or add a robot, even mentors", async () => {
+    for (const uid of ["member", "exec", "mentor"]) {
+      await assertFails(setDoc(doc(as(uid), "agendaItems/new"), { date: "2027-01-09", title: "x", resourceIds: ["alpha"] }));
+      await assertFails(updateDoc(doc(as(uid), "agendaItems/live"), { startTime: "09:00" }));
+      await assertFails(deleteDoc(doc(as(uid), "agendaItems/live")));
+      await assertFails(updateDoc(doc(as(uid), "agendas/2027-01-10"), { status: "published" }));
+      await assertFails(setDoc(doc(as(uid), "resources/beta"), { name: "Beta", kind: "robot" }));
     }
   });
   it("users cannot elevate their own role or create a profile", async () => {

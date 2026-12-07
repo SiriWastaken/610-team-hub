@@ -7,6 +7,7 @@ rules_version = '2';
 //   * Only active Team Hub users can read shared team data, matching what the app shows them.
 //   * Invitations and audit logs are readable by mentors only.
 //   * Journal entries are readable by the roles they are shared with.
+//   * Agenda entries are readable by executives and mentors, and by everyone once their day is published.
 service cloud.firestore {
   match /databases/{database}/documents {
     function profile() {
@@ -30,7 +31,7 @@ service cloud.firestore {
     }
 
     match /{collection}/{id} {
-      allow read: if collection in ['subteams', 'projects', 'tasks', 'events', 'settings']
+      allow read: if collection in ['subteams', 'projects', 'tasks', 'events', 'settings', 'resources', 'agendas']
         && isActiveUser();
       allow write: if false;
     }
@@ -38,6 +39,16 @@ service cloud.firestore {
     // Journal entries can be limited to executives and mentors, or to mentors only.
     match /journal/{id} {
       allow read: if isActiveUser() && rank(profile().role) >= rank(resource.data.get('visibleTo', 'member'));
+      allow write: if false;
+    }
+
+    // Draft agendas are for executives and mentors. ADMIN_EMAILS admins are not known to the rules; they
+    // read drafts through the server like everyone else.
+    match /agendaItems/{id} {
+      allow read: if isActiveUser() && (
+        rank(profile().role) >= 1
+        || get(/databases/$(database)/documents/agendas/$(resource.data.date)).data.get('status', 'draft') == 'published'
+      );
       allow write: if false;
     }
 
