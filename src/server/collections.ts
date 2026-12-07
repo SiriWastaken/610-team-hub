@@ -1,17 +1,20 @@
 import "server-only";
 import { Timestamp, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import type {
+  AgendaDay,
+  AgendaItem,
   AuditLogEntry,
   Invitation,
   JournalEntry,
   Mention,
   Project,
+  Resource,
   Subteam,
   Task,
   TeamEvent,
   UserProfile,
 } from "@/lib/domain";
-import { ROLES } from "@/lib/domain";
+import { AGENDA_CATEGORIES, RESOURCE_KINDS, ROLES } from "@/lib/domain";
 import { db } from "./firebase-admin";
 
 export const COLLECTIONS = {
@@ -25,6 +28,9 @@ export const COLLECTIONS = {
   auditLogs: "auditLogs",
   notifications: "notifications",
   settings: "settings",
+  resources: "resources",
+  agendas: "agendas",
+  agendaItems: "agendaItems",
 } as const;
 
 export const col = (name: keyof typeof COLLECTIONS) => db().collection(COLLECTIONS[name]);
@@ -37,6 +43,7 @@ function msOrNull(value: unknown): number | null {
 }
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 type Snap = DocumentSnapshot<DocumentData>;
 
@@ -202,5 +209,51 @@ export function toAudit(s: Snap): AuditLogEntry {
     targetId: str(d.targetId),
     summary: str(d.summary),
     createdAt: ms(d.createdAt),
+  };
+}
+
+export function toResource(s: Snap): Resource {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    name: str(d.name),
+    kind: (RESOURCE_KINDS as readonly string[]).includes(d.kind) ? d.kind : "robot",
+    archived: d.archived === true,
+    order: typeof d.order === "number" ? d.order : 0,
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toAgendaDay(s: Snap): AgendaDay {
+  const d = s.data() ?? {};
+  return {
+    date: s.id,
+    status: d.status === "published" ? "published" : "draft",
+    publishedAt: msOrNull(d.publishedAt),
+    publishedBy: strOrNull(d.publishedBy),
+    updatedAt: ms(d.updatedAt),
+  };
+}
+
+export function toAgendaItem(s: Snap): AgendaItem {
+  const d = s.data() ?? {};
+  return {
+    id: s.id,
+    date: str(d.date),
+    title: str(d.title),
+    description: str(d.description),
+    startTime: str(d.startTime, "00:00"),
+    endTime: str(d.endTime, "00:00"),
+    location: str(d.location),
+    category: (AGENDA_CATEGORIES as readonly string[]).includes(d.category) ? d.category : "other",
+    subteamIds: strings(d.subteamIds),
+    resourceIds: strings(d.resourceIds),
+    notes: str(d.notes),
+    rev: typeof d.rev === "number" ? d.rev : 0,
+    createdBy: str(d.createdBy),
+    updatedBy: str(d.updatedBy),
+    createdAt: ms(d.createdAt),
+    updatedAt: ms(d.updatedAt),
   };
 }

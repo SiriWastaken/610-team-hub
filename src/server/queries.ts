@@ -2,15 +2,19 @@ import "server-only";
 import { cache } from "react";
 import { addDays, todayIn } from "@/lib/dates";
 import type { Actor, DateString, Task } from "@/lib/domain";
-import { assertCan, canSee } from "@/lib/permissions";
+import { sortAgenda } from "@/lib/agenda";
+import { assertCan, can, canSee } from "@/lib/permissions";
 import {
   col,
+  toAgendaDay,
+  toAgendaItem,
   toAudit,
   toEvent,
   toInvitation,
   toJournal,
   toMention,
   toProject,
+  toResource,
   toSubteam,
   toTask,
   toUser,
@@ -63,6 +67,30 @@ export const getTask = cache(async (_actor: Actor, id: string) => {
 export const listEvents = cache(async (_actor: Actor, from: DateString, to: DateString) => {
   const snap = await col("events").where("startDate", "<=", to).orderBy("startDate").get();
   return snap.docs.map(toEvent).filter((e) => e.endDate >= from);
+});
+
+/** Robots and other bookable resources, retired ones included so old reservations still have a name. */
+export const listResources = cache(async (_actor: Actor) => {
+  const snap = await col("resources").orderBy("order").get();
+  return snap.docs.map(toResource);
+});
+
+/**
+ * Agenda days and entries in [from, to]. Members see only published days; draft entries do not exist for
+ * them. Executives and up see drafts too.
+ */
+export const listAgenda = cache(async (actor: Actor, from: DateString, to: DateString) => {
+  const [daySnap, itemSnap] = await Promise.all([
+    col("agendas").where("date", ">=", from).where("date", "<=", to).get(),
+    col("agendaItems").where("date", ">=", from).where("date", "<=", to).get(),
+  ]);
+  const days = daySnap.docs.map(toAgendaDay);
+  const manager = can(actor.role, "agenda:write", actor.admin);
+  const published = new Set(days.filter((d) => d.status === "published").map((d) => d.date));
+  return {
+    days: manager ? days : days.filter((d) => published.has(d.date)),
+    items: sortAgenda(itemSnap.docs.map(toAgendaItem).filter((i) => manager || published.has(i.date))),
+  };
 });
 
 export const listUpcomingEvents = cache(async (actor: Actor, days: number) => {
