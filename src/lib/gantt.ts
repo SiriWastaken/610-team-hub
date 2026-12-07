@@ -13,7 +13,7 @@ export interface GanttBar {
   milestone: boolean;
   overdue: boolean;
   row: number;
-  /** On its project's critical path: the longest chain of unfinished, dependent tasks. */
+  /** An executive put it on the critical path. */
   critical: boolean;
   /** Unfinished tasks waiting on this one. Two or more makes it extremely urgent. */
   dependents: number;
@@ -36,7 +36,7 @@ export interface GanttLayout {
  * Lays tasks out on a day grid. A task spans startDate..dueDate; with only one of them it is a one-day
  * milestone. Tasks without dates are counted as unscheduled rather than drawn at a fake position.
  */
-export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString, showCritical = true): GanttLayout {
+export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString): GanttLayout {
   const to = addDays(from, days - 1);
   let unscheduled = 0;
   let outOfRange = 0;
@@ -72,7 +72,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
       milestone: !task.startDate || !task.dueDate,
       overdue: isOverdue(task, today),
       row: 0,
-      critical: false,
+      critical: task.critical,
       dependents: 0,
     });
   }
@@ -87,10 +87,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
 
   const waiting = new Map<string, number>();
   for (const t of tasks) if (t.status !== "completed") for (const id of t.dependsOn) waiting.set(id, (waiting.get(id) ?? 0) + 1);
-  for (const g of ordered) {
-    for (const b of g.bars) b.dependents = b.task.status === "completed" ? 0 : (waiting.get(b.task.id) ?? 0);
-    if (showCritical) for (const b of criticalPath(g.bars)) b.critical = true;
-  }
+  for (const g of ordered) for (const b of g.bars) b.dependents = b.task.status === "completed" ? 0 : (waiting.get(b.task.id) ?? 0);
 
   const byId = new Map(ordered.flatMap((g) => g.bars.map((b) => [b.task.id, b] as const)));
   const dependencies = ordered.flatMap((g) =>
@@ -135,40 +132,6 @@ function applyManualOrder(bars: GanttBar[]): GanttBar[] {
     out.splice(i === 0 ? 0 : out.indexOf(bars[i - 1]) + 1, 0, b);
   });
   return out;
-}
-
-/**
- * The chain of unfinished tasks, each depending on the one before, with the most days of work in total:
- * the chain that decides when the project can finish. Only chains of two or more tasks count, since a lone
- * task is not a path. Ties go to the chain that ends first in row order.
- */
-export function criticalPath(bars: GanttBar[]): GanttBar[] {
-  const open = new Map(bars.filter((b) => b.task.status !== "completed").map((b) => [b.task.id, b]));
-  const days = (t: Task) => diffDays((t.startDate ?? t.dueDate) as DateString, (t.dueDate ?? t.startDate) as DateString) + 1;
-  const best = new Map<string, { total: number; prev: GanttBar | null }>();
-  const visit = (b: GanttBar, seen: Set<string>): number => {
-    const known = best.get(b.task.id);
-    if (known) return known.total;
-    let prev: GanttBar | null = null;
-    let before = 0;
-    for (const id of b.task.dependsOn) {
-      const p = open.get(id);
-      if (!p || seen.has(id)) continue; // finished, elsewhere, or a cycle
-      const total = visit(p, new Set(seen).add(b.task.id));
-      if (total > before) [before, prev] = [total, p];
-    }
-    best.set(b.task.id, { total: before + days(b.task), prev });
-    return before + days(b.task);
-  };
-  let end: GanttBar | null = null;
-  let longest = 0;
-  for (const b of open.values()) {
-    const total = visit(b, new Set([b.task.id]));
-    if (best.get(b.task.id)?.prev && total > longest) [end, longest] = [b, total];
-  }
-  const path: GanttBar[] = [];
-  for (let b = end; b; b = best.get(b.task.id)?.prev ?? null) path.unshift(b);
-  return path;
 }
 
 /**

@@ -135,30 +135,18 @@ describe("gantt layout", () => {
     expect(arrowPath(from, over, 36, 32)).toMatch(/^M(\d+) \d+ V\d+$/);
     for (const d of [arrowPath(from, to, 36, 32), arrowPath(from, over, 36, 32)]) expect(d).not.toMatch(/H\d+ V\d+ H/);
   });
-  it("marks the longest chain of unfinished dependent work as the critical path, and tasks two others wait on", () => {
-    const design = task({ title: "Design", startDate: "2027-01-03", dueDate: "2027-01-06" });
-    const short = task({ title: "Order", startDate: "2027-01-03", dueDate: "2027-01-03" });
-    const build = task({ title: "Build", startDate: "2027-01-07", dueDate: "2027-01-10", dependsOn: [design.id, short.id] });
+  it("draws only tasks an executive marked as critical in red, and counts unfinished tasks waiting on each", () => {
+    const design = task({ title: "Design", startDate: "2027-01-03", dueDate: "2027-01-06", critical: true });
+    const build = task({ title: "Build", startDate: "2027-01-07", dueDate: "2027-01-10", dependsOn: [design.id] });
     const wire = task({ title: "Wire", startDate: "2027-01-07", dueDate: "2027-01-08", dependsOn: [design.id] });
-    const solo = task({ title: "Solo", startDate: "2027-01-03", dueDate: "2027-01-14" });
-    const bars = (ts: typeof design[]) => buildGantt(ts, [], "2027-01-03", 14, TODAY).groups[0].bars;
-    const byTitle = (ts: typeof design[]) => Object.fromEntries(bars(ts).map((b) => [b.task.title, b]));
-    let b = byTitle([design, short, build, wire, solo]);
-    // Design (4 days) then Build (4) beats Order then Build, and Design then Wire; a long lone task is not a path.
-    expect(Object.values(b).filter((x) => x.critical).map((x) => x.task.title)).toEqual(["Design", "Build"]);
-    expect([b.Design.dependents, b.Order.dependents, b.Build.dependents]).toEqual([2, 1, 0]);
-    // Finished work drops out: with Design done the path is Order then Build, and Design waits on nobody.
-    b = byTitle([{ ...design, status: "completed" }, short, build, wire, solo]);
-    expect(Object.values(b).filter((x) => x.critical).map((x) => x.task.title)).toEqual(["Order", "Build"]);
-    expect(b.Design.dependents).toBe(0);
-    // Turned off for the team: nothing is red, but the urgent count stays.
-    const off = buildGantt([design, short, build, wire, solo], [], "2027-01-03", 14, TODAY, false).groups[0].bars;
-    expect(off.some((x) => x.critical)).toBe(false);
-    expect(off.find((x) => x.task.id === design.id)?.dependents).toBe(2);
-    // A dependency loop does not hang.
-    const x = task({ id: "cx", startDate: "2027-01-03", dependsOn: ["cy"] });
-    const y = task({ id: "cy", startDate: "2027-01-04", dependsOn: ["cx"] });
-    expect(bars([x, y]).filter((z) => z.critical)).toHaveLength(2);
+    const bars = (ts: typeof design[]) => Object.fromEntries(buildGantt(ts, [], "2027-01-03", 14, TODAY).groups[0].bars.map((b) => [b.task.title, b]));
+    let b = bars([design, build, wire]);
+    // Nothing is worked out automatically: Build and Wire depend on Design but stay unmarked.
+    expect([b.Design.critical, b.Build.critical, b.Wire.critical]).toEqual([true, false, false]);
+    expect([b.Design.dependents, b.Build.dependents]).toEqual([2, 0]);
+    // Finished work stops counting.
+    b = bars([design, { ...build, status: "completed" }, wire]);
+    expect(b.Design.dependents).toBe(1);
   });
   it("draws a task that starts and ends on the same day as a one-day bar, and only a lone date as a milestone", () => {
     const same = task({ startDate: "2027-01-05", dueDate: "2027-01-05" });

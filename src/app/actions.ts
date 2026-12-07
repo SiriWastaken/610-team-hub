@@ -10,7 +10,6 @@ import { createEvent, deleteEvent, updateEvent } from "@/server/services/events"
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
-import { setCriticalPath } from "@/server/services/settings";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import {
   addAttachment,
@@ -36,7 +35,6 @@ export const updateTaskAction = async (id: string, input: unknown) => runAction(
 export const setTaskStatusAction = async (taskId: string, status: string, order?: number) =>
   runAction((a) => setTaskStatus(a, { taskId, status, order }));
 export const arrangeTasksAction = async (ids: string[]) => runAction((a) => arrangeTasks(a, ids));
-export const setCriticalPathAction = async (on: boolean) => runAction((a) => setCriticalPath(a, on));
 export const joinTaskAction = async (id: string) => runAction((a) => joinTask(a, id));
 export const deleteTaskAction = async (id: string) => runAction((a) => deleteTask(a, id));
 /** Saves only the fields passed, for edit-in-place on the card. */

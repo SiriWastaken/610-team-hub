@@ -20,6 +20,7 @@ export function task(over: Partial<Task> = {}): Task {
     dependsOn: [],
     order: n,
     ganttOrder: null,
+    critical: false,
     createdBy: "u",
     updatedBy: "u",
     createdAt: n,

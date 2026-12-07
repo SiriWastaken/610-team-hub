@@ -8,7 +8,7 @@ import { cn } from "@/components/ui/cn";
 import { Select } from "@/components/ui/field";
 import { PriorityIcon, PriorityTag, StatusIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
-import { arrangeTasksAction, setCriticalPathAction, setTaskStatusAction } from "@/app/actions";
+import { arrangeTasksAction, setTaskStatusAction } from "@/app/actions";
 import { checkOff } from "@/lib/board";
 import type { Task } from "@/lib/domain";
 import { EmptyState } from "@/components/ui/misc";
@@ -27,7 +27,7 @@ const ROW = 32;
 const HEADER = 44;
 
 /** Every project at once, grouped; the subteam filter and zoom sit at the top right. */
-export function TimelineView({ criticalPath }: { criticalPath: boolean }) {
+export function TimelineView() {
   const ws = useWorkspace();
   const { openTask, newTask } = useTaskDialog();
   const canCreate = useCan("task:create");
@@ -59,14 +59,6 @@ export function TimelineView({ criticalPath }: { criticalPath: boolean }) {
       const r = await arrangeTasksAction(ids);
       if (!r.ok) toast(r.error, "error");
     });
-  // Team-wide: executives turn the critical path on or off for everyone.
-  const [showCritical, setShowCritical] = useOptimistic(criticalPath);
-  const toggleCritical = () =>
-    startTransition(async () => {
-      setShowCritical(!showCritical);
-      const r = await setCriticalPathAction(!showCritical);
-      if (!r.ok) toast(r.error, "error");
-    });
   const scrollRef = useRef<HTMLDivElement>(null);
   const { drag, ghostRef, onPointerDown } = useRowDrag({ scrollRef, rowHeight: ROW, enabled: useCan("task:arrange"), onDrop: save });
   // Alt+Up and Alt+Down move the focused row, for the keyboard.
@@ -82,7 +74,7 @@ export function TimelineView({ criticalPath }: { criticalPath: boolean }) {
       (subteam === "all" || t.subteamId === subteam) &&
       (!hideDone || t.status !== "completed"),
   );
-  const layout = useMemo(() => buildGantt(tasks, ws.projects, from, z.days, ws.today, showCritical), [tasks, ws.projects, from, z.days, ws.today, showCritical]);
+  const layout = useMemo(() => buildGantt(tasks, ws.projects, from, z.days, ws.today), [tasks, ws.projects, from, z.days, ws.today]);
   const totalRows = layout.groups.reduce((n, g) => n + g.bars.length + 1, 0);
   const width = z.days * z.dayWidth;
   const todayX = diffDays(from, ws.today) * z.dayWidth;
@@ -124,19 +116,6 @@ export function TimelineView({ criticalPath }: { criticalPath: boolean }) {
             )}
           >
             Hide completed
-          </button>
-          <button
-            type="button"
-            aria-pressed={showCritical}
-            disabled={!canEdit}
-            onClick={toggleCritical}
-            title={canEdit ? "Show the critical path in red for everyone" : "Executives and mentors turn this on or off for the team"}
-            className={cn(
-              "h-7 shrink-0 rounded-md border px-2.5 text-sm disabled:cursor-default disabled:opacity-60",
-              showCritical ? "border-danger bg-danger-soft text-danger" : "border-line-strong text-fg-2 enabled:hover:bg-hover",
-            )}
-          >
-            Critical path
           </button>
           <div role="group" aria-label="Zoom" className="flex rounded-md border border-line-strong p-0.5">
             {(Object.keys(ZOOMS) as Zoom[]).map((k) => (

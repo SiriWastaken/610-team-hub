@@ -77,13 +77,8 @@ describe("writes are server-only", () => {
     for (const uid of ["member", "exec", "mentor"]) {
       await assertFails(setDoc(doc(as(uid), "tasks/new"), { title: "x" }));
       await assertFails(updateDoc(doc(as(uid), "tasks/t1"), { title: "y" }));
+      await assertFails(updateDoc(doc(as(uid), "tasks/t1"), { critical: true }));
       await assertFails(deleteDoc(doc(as(uid), "tasks/t1")));
-    }
-  });
-  it("team settings are readable by everyone and writable by no client, so the critical path switch goes through the server's role check", async () => {
-    for (const uid of ["member", "exec", "mentor"]) {
-      await assertSucceeds(getDoc(doc(as(uid), "settings/timeline")));
-      await assertFails(setDoc(doc(as(uid), "settings/timeline"), { criticalPath: false }));
     }
   });
   it("comments are server-only too, for reads and writes", async () => {

@@ -45,6 +45,9 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
   if (!can(actor.role, "task:write", actor.admin) && input.assigneeIds.some((id) => id !== actor.uid)) {
     throw new ForbiddenError("Members can add only themselves to a task.");
   }
+  if (!can(actor.role, "task:write", actor.admin) && input.critical) {
+    throw new ForbiddenError("Only executives and mentors can put a task on the critical path.");
+  }
   await assertReferences(input);
   const ref = col("tasks").doc();
   await ref.set({

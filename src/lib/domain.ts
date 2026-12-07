@@ -108,6 +108,8 @@ export interface Task {
   order: number;
   /** Row position on the timeline, set by dragging; null until someone moves it. */
   ganttOrder: number | null;
+  /** Marked by an executive as on the critical path: drawn in red on the timeline. */
+  critical: boolean;
   createdBy: string;
   updatedBy: string;
   createdAt: number;

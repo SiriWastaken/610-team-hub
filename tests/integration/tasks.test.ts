@@ -16,8 +16,6 @@ import {
   setTaskStatus,
   updateTask,
 } from "@/server/services/tasks";
-import { getTimelineSettings } from "@/server/queries";
-import { setCriticalPath } from "@/server/services/settings";
 import { auditActions, makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor, mentor: Actor, subteamId: string;
@@ -99,17 +97,14 @@ describe("timeline order", () => {
   });
 });
 
-describe("critical path setting", () => {
-  it("lets executives and mentors turn it off and on for everyone, but not members", async () => {
-    const shown = async () => (await getTimelineSettings(member)).criticalPath;
-    expect(await shown()).toBe(true);
-    await expect(setCriticalPath(member, false)).rejects.toBeInstanceOf(ForbiddenError);
-    await setCriticalPath(exec, false);
-    expect((await db().doc("settings/timeline").get()).get("criticalPath")).toBe(false);
-    await setCriticalPath(mentor, true);
-    expect((await db().doc("settings/timeline").get()).get("criticalPath")).toBe(true);
-    await expect(setCriticalPath(exec, "yes")).rejects.toBeInstanceOf(ValidationError);
-    expect(await auditActions()).toContain("settings.criticalPath");
+describe("critical path", () => {
+  it("lets executives and mentors mark tasks critical, but not members", async () => {
+    const t = await createTask(exec, { ...base(), critical: true });
+    expect(t.critical).toBe(true);
+    expect((await updateTask(mentor, t.id, { critical: false })).critical).toBe(false);
+    await expect(updateTask(member, t.id, { critical: true })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(createTask(member, { ...base(), critical: true })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await createTask(member, base())).critical).toBe(false);
   });
 });
 

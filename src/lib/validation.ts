@@ -25,6 +25,7 @@ export const taskFields = z.object({
     projectId: optionalId.default(null),
     assigneeIds: z.array(id).max(10).default([]),
     dependsOn: z.array(id).max(20).default([]),
+    critical: z.boolean().default(false),
     order: z.number().finite().optional(),
   });
 export const taskInput = taskFields

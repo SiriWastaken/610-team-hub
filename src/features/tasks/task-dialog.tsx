@@ -202,7 +202,7 @@ function CardDialog({ taskId, section, onClose }: { taskId: string; section?: Ca
   return <Card task={task} section={section} onClose={onClose} />;
 }
 
-type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn" | "checklists">>;
+type Patch = Partial<Pick<Task, "title" | "description" | "status" | "priority" | "critical" | "startDate" | "dueDate" | "projectId" | "subteamId" | "assigneeIds" | "dependsOn" | "checklists">>;
 
 type Section = "members" | "dates" | "project" | "checklist" | "dependencies" | "attachments";
 const SECTIONS: { key: Section; label: string; icon: ReactNode }[] = [
@@ -394,6 +394,19 @@ function Card({ task: serverTask, section, onClose }: { task: Task; section?: Ca
               ))}
             </Select>
           </Field>
+          <button
+            type="button"
+            aria-pressed={task.critical}
+            disabled={!canEdit}
+            onClick={() => save({ critical: !task.critical })}
+            title={canEdit ? "Shows this task in red on the timeline" : "Executives and mentors decide what is on the critical path"}
+            className={cn(
+              "h-8 rounded-md border px-2.5 text-left text-sm disabled:cursor-default",
+              task.critical ? "border-danger bg-danger-soft font-medium text-danger" : "border-line-strong text-fg-2 enabled:hover:bg-hover disabled:opacity-60",
+            )}
+          >
+            {task.critical ? "On the critical path" : "Critical path"}
+          </button>
           <Field label="Board" htmlFor="card-subteam">
             <Select id="card-subteam" disabled={!canEdit} value={task.subteamId} onChange={(e) => save({ subteamId: e.target.value })}>
               {ws.subteams.map((s) => (
