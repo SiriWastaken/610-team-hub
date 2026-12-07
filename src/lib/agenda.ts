@@ -1,3 +1,4 @@
+import { TEAM_TIME_ZONE } from "./dates";
 import type { AgendaItem } from "./domain";
 
 // Pure scheduling logic for the calendar's Day View. Times are "HH:MM" strings on one day, and every
@@ -16,6 +17,12 @@ export function toMinutes(time: string): number {
 export function fromMinutes(minutes: number): string {
   const m = Math.max(0, Math.min(DAY_MINUTES - 1, Math.round(minutes)));
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Minutes past midnight right now in the team's time zone. */
+export function minutesNow(timeZone: string = TEAM_TIME_ZONE, now: Date = new Date()): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  return h * 60 + m;
 }
 
 export function snap(minutes: number, step = 15): number {
@@ -40,18 +47,18 @@ export function formatRange(slot: Slot): string {
   return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)} to ${b}` : `${a} to ${b}`;
 }
 
-export interface Conflict {
+export interface Conflict<T extends Booking = Booking> {
   resourceId: string;
   /** The other entry already holding the resource. */
-  with: Booking;
+  with: T;
 }
 
 /**
  * Resources `candidate` wants that another entry on the same day already holds at an overlapping time.
  * The server runs this inside a transaction; the Day View runs it to warn before saving.
  */
-export function findConflicts(candidate: Booking, others: Booking[]): Conflict[] {
-  const out: Conflict[] = [];
+export function findConflicts<T extends Booking>(candidate: Booking, others: T[]): Conflict<T>[] {
+  const out: Conflict<T>[] = [];
   for (const o of others) {
     if (o.id === candidate.id || o.date !== candidate.date || !overlaps(candidate, o)) continue;
     for (const r of candidate.resourceIds) if (o.resourceIds.includes(r)) out.push({ resourceId: r, with: o });

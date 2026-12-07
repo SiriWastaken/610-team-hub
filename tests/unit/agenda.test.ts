@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allConflicts, findConflicts, formatRange, formatTime, fromMinutes, layoutDay, resourceDay, snap, toMinutes, visibleHours, type Booking } from "@/lib/agenda";
+import { allConflicts, findConflicts, formatRange, formatTime, fromMinutes, layoutDay, minutesNow, resourceDay, snap, toMinutes, visibleHours, type Booking } from "@/lib/agenda";
 import { can } from "@/lib/permissions";
 import { agendaItemInput, parse, revInput, ValidationError } from "@/lib/validation";
 
@@ -65,6 +65,8 @@ describe("time boundaries", () => {
     expect(fromMinutes(945)).toBe("15:45");
     expect(fromMinutes(-20)).toBe("00:00");
     expect(fromMinutes(24 * 60 + 30)).toBe("23:59");
+    expect(minutesNow("America/Toronto", new Date("2027-01-09T20:30:00Z"))).toBe(15 * 60 + 30);
+    expect(minutesNow("America/Toronto", new Date("2027-07-09T04:05:00Z"))).toBe(5);
     expect(snap(52)).toBe(45);
     expect(snap(53)).toBe(60);
     expect(formatTime("00:30")).toBe("12:30 AM");

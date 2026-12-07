@@ -49,7 +49,7 @@ async function assertAvailable(tx: Transaction, candidate: AgendaItemInput & { i
   const sameDay = (await tx.get(col("agendaItems").where("date", "==", candidate.date))).docs.map(toAgendaItem);
   const [c] = findConflicts(candidate, sameDay);
   if (!c) return;
-  const other = sameDay.find((i) => i.id === c.with.id)!;
+  const other = c.with;
   throw new ConflictError(`${names.get(c.resourceId) ?? "That robot"} is already booked ${formatRange(other)} for "${other.title}". Pick another time or robot.`);
 }
 
