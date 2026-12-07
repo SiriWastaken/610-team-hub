@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionedUsers } from "@/lib/mentions";
+import { mentionedUsers, mentionTone, splitMentions } from "@/lib/mentions";
 import { mergeField, mergeText, shiftCaret } from "@/lib/merge";
 
 const base = ["Intake", "Shooter", "Climber", "Notes"].join("\n");
@@ -52,5 +52,29 @@ describe("mentionedUsers", () => {
   it("finds each person once and ignores task mentions", () => {
     const md = 'Ask [@ id="user:u1" label="Sam"] and [@ id="task:t1" label="Bumpers"], then [@ id="user:u1" label="Sam"] again with [@ id="user:u2" label="Ana"].';
     expect(mentionedUsers(md)).toEqual(["u1", "u2"]);
+  });
+});
+
+describe("mention colours and plain-text mentions", () => {
+  const look = {
+    user: (id: string) => ({ m: { role: "member" as const }, e: { role: "executive" as const }, x: { role: "mentor" as const } })[id],
+    task: (id: string) => (id === "t1" ? { subteamId: "cad" } : undefined),
+    subteam: (id: string) => (id === "cad" ? { color: "amber" as const } : undefined),
+  };
+  it("colours people by role and tasks by subteam", () => {
+    expect(["user:m", "user:e", "user:x", "task:t1", "task:gone", "user:gone"].map((id) => mentionTone(id, look))).toEqual([
+      "green", "blue", "violet", "amber", "slate", "slate",
+    ]);
+  });
+  it("splits a plain body into text and mentions, keeping line breaks and Markdown-looking text", () => {
+    const body = `* not a list\n# not a heading\nAsk [@ id="user:u1" label="Sam (CAD)"] about [@ id="task:t1" label="Intake"].`;
+    expect(splitMentions(body)).toEqual([
+      { text: "* not a list\n# not a heading\nAsk " },
+      { id: "user:u1", label: "Sam (CAD)" },
+      { text: " about " },
+      { id: "task:t1", label: "Intake" },
+      { text: "." },
+    ]);
+    expect(mentionedUsers(body)).toEqual(["u1"]);
   });
 });

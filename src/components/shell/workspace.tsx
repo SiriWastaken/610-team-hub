@@ -15,7 +15,8 @@ export interface Workspace {
   today: string;
 }
 
-const Ctx = createContext<(Workspace & { lookup: Lookup }) | null>(null);
+export type FullWorkspace = Workspace & { lookup: Lookup };
+const Ctx = createContext<FullWorkspace | null>(null);
 
 interface Lookup {
   subteam: (id: string | null) => Subteam | undefined;

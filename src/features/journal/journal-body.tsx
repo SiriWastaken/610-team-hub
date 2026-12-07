@@ -8,16 +8,10 @@ import { ListPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/shell/workspace";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import { canSee } from "@/lib/permissions";
 import type { Role } from "@/lib/domain";
-import { renderMentionMenu, type MentionItem } from "./mention-menu";
+import { mentionContent as mention, mentionOptions, type MentionLive } from "@/features/mentions/config";
+import type { MentionItem } from "@/features/mentions/menu";
 import { journalExtensions } from "./schema";
-
-const mention = (kind: "user" | "task", id: string, label: string) => [
-  // Labels are stored as `[@ ... label="..."]`, so quotes and square brackets are swapped for look-alikes.
-  { type: "mention", attrs: { id: `${kind}:${id}`, label: label.replace(/"/g, "\u201d").replace(/\[/g, "(").replace(/\]/g, ")") } },
-  { type: "text", text: " " },
-];
 
 /**
  * The journal page itself: one editor that formats Markdown as you type (# heading, - list, [] checklist,
@@ -41,10 +35,11 @@ export function JournalBody({
   const { openTask, newTask } = useTaskDialog();
   const emitted = useRef(value);
   // The suggestion plugin is created once; it reads current data from this object.
-  const [live] = useState(() => ({ ws, visibleTo, newTask }));
+  const [live] = useState<MentionLive>(() => ({ ws, audience: visibleTo, newTask }));
   useEffect(() => {
-    Object.assign(live, { ws, visibleTo, newTask });
+    Object.assign(live, { ws, audience: visibleTo, newTask });
   });
+  const options = mentionOptions(live);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -54,38 +49,19 @@ export function JournalBody({
     contentType: "markdown",
     extensions: [
       ...journalExtensions({
-        HTMLAttributes: { class: "mention" },
-        renderText: ({ node }) => `@${node.attrs.label}`,
+        ...options,
         suggestion: {
-          char: "@",
-          allowSpaces: true,
-          items: ({ query }): MentionItem[] => {
-            const { ws, visibleTo } = live;
-            const q = query.trim().toLowerCase();
-            const people = ws.users
-              .filter((u) => !u.disabled && canSee(u.role, visibleTo) && u.displayName.toLowerCase().includes(q))
-              .slice(0, 4)
-              .map((u): MentionItem => ({ kind: "user", id: u.uid, label: u.displayName, photoURL: u.photoURL }));
-            const tasks = ws.tasks
-              .filter((t) => t.title.toLowerCase().includes(q))
-              .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed"))
-              .slice(0, 5)
-              .map((t): MentionItem => ({ kind: "task", id: t.id, label: t.title, status: t.status }));
-            const exact = ws.tasks.some((t) => t.title.toLowerCase() === q);
-            const create: MentionItem[] = q && !exact ? [{ kind: "create", id: "new", label: query.trim() }] : [];
-            return [...people, ...tasks, ...create];
-          },
+          ...options.suggestion,
           command: ({ editor, range, props }) => {
             const item = props as unknown as MentionItem;
             if (item.kind !== "create") return void editor.chain().focus().insertContentAt(range, mention(item.kind, item.id, item.label)).run();
             editor.chain().focus().deleteRange(range).run();
-            live.newTask({
+            newTask({
               title: item.label,
               onCreated: (id, title) =>
                 editor.chain().focus().insertContentAt(Math.min(range.from, editor.state.doc.content.size - 1), mention("task", id, title)).run(),
             });
           },
-          render: renderMentionMenu,
         },
       }),
       Placeholder.configure({ placeholder: editable ? "Write here. # for a heading, - for a list, [] for a checklist, @ to mention someone or a task." : "" }),

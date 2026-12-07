@@ -290,16 +290,28 @@ body.dragging-card * {
   pointer-events: none;
   color: var(--fg-3);
 }
-.markdown .mention {
+/* Mentions: people tinted by role, tasks by subteam with a leading dot instead of the @. */
+.mention {
+  --tone: var(--accent);
   border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: color-mix(in oklab, var(--tone) 72%, var(--fg));
   padding: 0.05em 0.3em;
   font-weight: 500;
   white-space: nowrap;
 }
-.markdown .mention[data-id^="task:"] {
+.mention[data-id^="task:"] {
   cursor: pointer;
+}
+.mention[data-id^="task:"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  border-radius: 2px;
+  background: var(--tone);
+  vertical-align: 0.08em;
 }
 .markdown ul[data-type="taskList"] {
   list-style: none;
