@@ -6,10 +6,12 @@
 import { cookies } from "next/headers";
 import { runAction } from "@/server/action";
 import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
+import { createAgendaItem, deleteAgendaItem, setAgendaStatus, updateAgendaItem } from "@/server/services/agenda";
 import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
 import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
+import { createResource, renameResource, setResourceArchived } from "@/server/services/resources";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import {
   addAttachment,
@@ -53,6 +55,16 @@ export const deleteProjectAction = async (id: string) => runAction((a) => delete
 export const createEventAction = async (input: unknown) => runAction((a) => createEvent(a, input).then((e) => e.id));
 export const updateEventAction = async (id: string, input: unknown) => runAction((a) => updateEvent(a, id, input));
 export const deleteEventAction = async (id: string) => runAction((a) => deleteEvent(a, id));
+
+export const createAgendaItemAction = async (input: unknown) => runAction((a) => createAgendaItem(a, input));
+/** Saves only the fields passed; pass `rev` from a form so a stale edit is refused rather than overwriting. */
+export const updateAgendaItemAction = async (id: string, input: unknown) => runAction((a) => updateAgendaItem(a, id, input));
+export const deleteAgendaItemAction = async (id: string) => runAction((a) => deleteAgendaItem(a, id));
+export const setAgendaStatusAction = async (date: string, status: string) => runAction((a) => setAgendaStatus(a, { date, status }));
+
+export const createResourceAction = async (input: unknown) => runAction((a) => createResource(a, input).then((r) => r.id));
+export const renameResourceAction = async (id: string, name: string) => runAction((a) => renameResource(a, id, name));
+export const setResourceArchivedAction = async (id: string, archived: boolean) => runAction((a) => setResourceArchived(a, id, archived));
 
 export const createJournalAction = async (input: unknown) => runAction((a) => createJournalEntry(a, input).then((j) => j.id));
 // Autosave runs every few seconds while typing; the editor refreshes the entry list itself when needed.
