@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -9,9 +9,11 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { StatusIcon } from "@/components/ui/icons";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
+import { formatTime } from "@/lib/agenda";
 import { calendarItems, type CalendarItem } from "@/lib/calendar";
 import { addDays, addMonths, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
-import type { TeamEvent } from "@/lib/domain";
+import { AGENDA_CATEGORY_COLORS, type AgendaDay, type AgendaItem, type Resource, type TeamEvent } from "@/lib/domain";
+import { DayView } from "./day-view";
 import { EventDialog } from "./event-dialog";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -21,13 +23,20 @@ export function CalendarView({
   anchor,
   days,
   events,
+  agenda,
+  resources,
   openEventId,
+  openEntryId,
 }: {
-  view: "month" | "week";
+  view: "month" | "week" | "day";
   anchor: string;
   days: string[];
   events: TeamEvent[];
+  /** Agenda days and entries in range; drafts only for executives and up. */
+  agenda: { days: AgendaDay[]; items: AgendaItem[] };
+  resources: Resource[];
   openEventId: string | null;
+  openEntryId: string | null;
 }) {
   const ws = useWorkspace();
   const canEdit = useCan("event:write");
@@ -51,16 +60,23 @@ export function CalendarView({
   const params = useSearchParams();
   const [dialog, setDialog] = useState<{ event: TeamEvent | null; date: string } | null>(null);
   const items = useMemo(() => calendarItems(ws.tasks, events, days), [ws.tasks, events, days]);
+  const agendaByDay = useMemo(() => {
+    const map = new Map<string, AgendaItem[]>();
+    for (const i of agenda.items) map.set(i.date, [...(map.get(i.date) ?? []), i]);
+    return map;
+  }, [agenda.items]);
+  const drafts = useMemo(() => new Set(agenda.days.filter((d) => d.status === "draft").map((d) => d.date)), [agenda.days]);
 
   // A ?event= link (from Overview) opens that event until the dialog is closed.
   const linked = openEventId ? events.find((x) => x.id === openEventId) : undefined;
   const shown = dialog ?? (linked ? { event: linked, date: linked.startDate } : null);
 
   const href = (date: string, v = view) => `/calendar?view=${v}&date=${date}`;
-  const prev = view === "month" ? addMonths(anchor, -1) : addDays(anchor, -7);
-  const next = view === "month" ? addMonths(anchor, 1) : addDays(anchor, 7);
+  const step = { month: 0, week: 7, day: 1 }[view];
+  const prev = view === "month" ? addMonths(anchor, -1) : addDays(anchor, -step);
+  const next = view === "month" ? addMonths(anchor, 1) : addDays(anchor, step);
   const month = anchor.slice(0, 7);
-  const title = view === "month" ? formatDate(anchor, "month") : `Week of ${formatDate(startOfWeek(anchor))}`;
+  const title = view === "month" ? formatDate(anchor, "month") : view === "week" ? `Week of ${formatDate(startOfWeek(anchor))}` : formatDate(anchor, "long");
 
   function closeDialog() {
     setDialog(null);
@@ -86,7 +102,7 @@ export function CalendarView({
         </h2>
         <div className="ml-auto flex items-center gap-2">
           <div role="group" aria-label="View" className="flex rounded-md border border-line-strong p-0.5">
-            {(["month", "week"] as const).map((v) => (
+            {(["month", "week", "day"] as const).map((v) => (
               <Link
                 key={v}
                 href={href(anchor, v)}
@@ -97,7 +113,7 @@ export function CalendarView({
               </Link>
             ))}
           </div>
-          {canEdit && (
+          {canEdit && view !== "day" && (
             <Button size="sm" variant="primary" onClick={() => setDialog({ event: null, date: anchor })}>
               <Plus />
               <span className="hidden sm:inline">New event</span>
@@ -106,122 +122,230 @@ export function CalendarView({
         </div>
       </div>
 
-      <Agenda days={view === "month" ? days.filter((d) => d.slice(0, 7) === month) : days} items={items} onEvent={(e, d) => setDialog({ event: e, date: d })} />
+      {view === "day" ? (
+        <DayView
+          key={anchor}
+          date={anchor}
+          day={agenda.days.find((d) => d.date === anchor) ?? null}
+          items={agendaByDay.get(anchor) ?? []}
+          resources={resources}
+          openEntryId={openEntryId}
+          allDay={<AllDay items={items.get(anchor) ?? []} onEvent={(e) => setDialog({ event: e, date: anchor })} />}
+        />
+      ) : (
+        <>
+          <Agenda
+            days={view === "month" ? days.filter((d) => d.slice(0, 7) === month) : days}
+            items={items}
+            agenda={agendaByDay}
+            drafts={drafts}
+            onEvent={(e, d) => setDialog({ event: e, date: d })}
+          />
+          {grid()}
+        </>
+      )}
 
-      <div className="hidden grid-cols-7 border-b border-line text-2xs md:grid font-medium tracking-wide text-fg-3 uppercase">
-        {days.slice(0, 7).map((d, i) => (
-          <div key={d} className="px-2 py-1.5">
-            {WEEKDAYS[i]}
-            {view === "week" && <span className="ml-1 normal-case">{toUTCDate(d).getUTCDate()}</span>}
-          </div>
-        ))}
-      </div>
+      {shown && <EventDialog event={shown.event} defaultDate={shown.date} onClose={closeDialog} />}
+    </div>
+  );
 
-      <div className={cn("hidden flex-1 grid-cols-7 md:grid", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
-        {days.map((d) => {
-          const list = items.get(d) ?? [];
-          const outside = view === "month" && d.slice(0, 7) !== month;
-          const max = view === "month" ? 4 : 50;
-          return (
-            <div
-              key={d}
-              data-date={d}
-              className={cn("group relative min-w-0 border-r border-b border-line p-1 [&:nth-child(7n)]:border-r-0", outside && "bg-sidebar/60")}
-            >
-              <div className="flex items-center justify-between px-1">
-                {view === "month" && (
-                  <span
-                    className={cn(
-                      "tabular grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs",
-                      d === ws.today ? "bg-accent font-semibold text-accent-fg" : outside ? "text-fg-3" : "text-fg-2",
-                    )}
-                  >
-                    {toUTCDate(d).getUTCDate()}
-                  </span>
-                )}
-                {(canEdit || canCreateTask) && (
-                  <button
-                    type="button"
-                    onClick={() => setMenu(menu === d ? null : d)}
-                    aria-expanded={menu === d}
-                    className={cn(
-                      "ml-auto size-5 place-items-center rounded text-fg-3 group-hover:grid hover:bg-hover hover:text-fg",
-                      menu === d ? "grid bg-hover" : "hidden",
-                    )}
-                    aria-label={`Add on ${formatDate(d, "long")}`}
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                )}
-              </div>
-              {menu === d && (
-                <div role="menu" className="absolute top-7 right-1 z-20 flex w-36 flex-col rounded-lg border border-line bg-surface p-1 shadow-pop">
-                  {canEdit && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenu(null);
-                        setDialog({ event: null, date: d });
-                      }}
-                      className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+  function grid() {
+    return (
+      <>
+        <div className="hidden grid-cols-7 border-b border-line text-2xs md:grid font-medium tracking-wide text-fg-3 uppercase">
+          {days.slice(0, 7).map((d, i) => (
+            <div key={d} className="px-2 py-1.5">
+              {WEEKDAYS[i]}
+              {view === "week" && (
+                <Link href={href(d, "day")} className={cn("ml-1 rounded px-1 normal-case hover:bg-hover hover:text-fg", d === ws.today && "font-semibold text-accent-text")}>
+                  {toUTCDate(d).getUTCDate()}
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className={cn("hidden flex-1 grid-cols-7 md:grid", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
+          {days.map((d) => {
+            const list = items.get(d) ?? [];
+            const outside = view === "month" && d.slice(0, 7) !== month;
+            const max = view === "month" ? 4 : 50;
+            return (
+              <div
+                key={d}
+                data-date={d}
+                className={cn("group relative min-w-0 border-r border-b border-line p-1 [&:nth-child(7n)]:border-r-0", outside && "bg-sidebar/60")}
+              >
+                <div className="flex items-center justify-between px-1">
+                  {view === "month" && (
+                    <Link
+                      href={href(d, "day")}
+                      aria-label={`${formatDate(d, "long")}, open the day`}
+                      className={cn(
+                        "tabular grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs",
+                        d === ws.today ? "bg-accent font-semibold text-accent-fg" : outside ? "text-fg-3 hover:bg-hover" : "text-fg-2 hover:bg-hover hover:text-fg",
+                      )}
                     >
-                      Event
-                    </button>
+                      {toUTCDate(d).getUTCDate()}
+                    </Link>
                   )}
-                  {canCreateTask && (
+                  {(canEdit || canCreateTask) && (
                     <button
                       type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenu(null);
-                        newTask({ dueDate: d });
-                      }}
-                      className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                      onClick={() => setMenu(menu === d ? null : d)}
+                      aria-expanded={menu === d}
+                      className={cn(
+                        "ml-auto size-5 place-items-center rounded text-fg-3 group-hover:grid hover:bg-hover hover:text-fg",
+                        menu === d ? "grid bg-hover" : "hidden",
+                      )}
+                      aria-label={`Add on ${formatDate(d, "long")}`}
                     >
-                      Task due this day
+                      <Plus className="size-3.5" />
                     </button>
                   )}
                 </div>
-              )}
-              <ul className="mt-0.5 flex flex-col gap-px">
-                {list.slice(0, max).map((item) => (
-                  <li key={item.kind === "task" ? item.task.id : `${item.event.id}-${d}`}>
-                    <Entry item={item} onEvent={(e) => setDialog({ event: e, date: d })} />
-                  </li>
-                ))}
-                {list.length > max && (
-                  <li>
-                    <Link href={href(d, "week")} className="block px-1.5 text-2xs text-fg-3 hover:text-fg">
-                      {list.length - max} more
-                    </Link>
-                  </li>
+                {menu === d && (
+                  <div role="menu" className="absolute top-7 right-1 z-20 flex w-36 flex-col rounded-lg border border-line bg-surface p-1 shadow-pop">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenu(null);
+                          setDialog({ event: null, date: d });
+                        }}
+                        className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                      >
+                        Event
+                      </button>
+                    )}
+                    {canCreateTask && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenu(null);
+                          newTask({ dueDate: d });
+                        }}
+                        className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                      >
+                        Task due this day
+                      </button>
+                    )}
+                  </div>
                 )}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
+                <AgendaInCell date={d} items={agendaByDay.get(d) ?? []} draft={drafts.has(d)} compact={view === "month"} />
+                <ul className="mt-0.5 flex flex-col gap-px">
+                  {list.slice(0, max).map((item) => (
+                    <li key={item.kind === "task" ? item.task.id : `${item.event.id}-${d}`}>
+                      <Entry item={item} onEvent={(e) => setDialog({ event: e, date: d })} />
+                    </li>
+                  ))}
+                  {list.length > max && (
+                    <li>
+                      <Link href={href(d, "week")} className="block px-1.5 text-2xs text-fg-3 hover:text-fg">
+                        {list.length - max} more
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+}
 
-      {shown && <EventDialog event={shown.event} defaultDate={shown.date} onClose={closeDialog} />}
+/** A day's agenda inside a month or week cell: a count in a month, the entries in a week. Opens the Day view. */
+function AgendaInCell({ date, items, draft, compact }: { date: string; items: AgendaItem[]; draft: boolean; compact: boolean }) {
+  if (items.length === 0) return null;
+  const day = `/calendar?view=day&date=${date}`;
+  if (compact)
+    return (
+      <Link href={day} className="mt-0.5 flex h-5 items-center gap-1 truncate rounded px-1.5 text-xs text-fg-2 hover:bg-hover hover:text-fg">
+        <Clock className="size-3 shrink-0" />
+        <span className="truncate">
+          {items.length} on agenda{draft && <span className="text-warning">, draft</span>}
+        </span>
+      </Link>
+    );
+  return (
+    <ul className="mt-0.5 flex flex-col gap-px" aria-label={draft ? "Agenda, draft" : "Agenda"}>
+      {items.map((i) => (
+        <li key={i.id}>
+          <AgendaLink item={i} draft={draft} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AgendaLink({ item, draft }: { item: AgendaItem; draft: boolean }) {
+  return (
+    <Link
+      href={`/calendar?view=day&date=${item.date}&entry=${item.id}`}
+      title={draft ? `${item.title} (draft)` : item.title}
+      className={cn("flex w-full items-center gap-1.5 truncate rounded px-1.5 py-0.5 text-xs hover:bg-hover", draft && "opacity-70")}
+    >
+      <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full" style={{ background: `var(--sub-${AGENDA_CATEGORY_COLORS[item.category]})` }} />
+      <span className="tabular shrink-0 text-fg-3">{formatTime(item.startTime)}</span>
+      <span className="truncate">{item.title}</span>
+    </Link>
+  );
+}
+
+/** Ordinary events and tasks due on the day shown in the Day view, above its timeline. */
+function AllDay({ items, onEvent }: { items: CalendarItem[]; onEvent: (e: TeamEvent) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex items-start gap-2 border-b border-line px-3 py-1.5 md:px-5">
+      <span className="w-10 shrink-0 pt-0.5 text-2xs font-medium tracking-wide text-fg-3 uppercase">All day</span>
+      <ul className="flex min-w-0 flex-1 flex-wrap gap-1">
+        {items.map((item) => (
+          <li key={item.kind === "task" ? item.task.id : item.event.id} className="max-w-64 min-w-32">
+            <Entry item={item} onEvent={onEvent} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
 /** Phone layout: a list of days that have something on them, instead of a cramped grid. */
-function Agenda({ days, items, onEvent }: { days: string[]; items: Map<string, CalendarItem[]>; onEvent: (e: TeamEvent, d: string) => void }) {
+function Agenda({
+  days,
+  items,
+  agenda,
+  drafts,
+  onEvent,
+}: {
+  days: string[];
+  items: Map<string, CalendarItem[]>;
+  agenda: Map<string, AgendaItem[]>;
+  drafts: Set<string>;
+  onEvent: (e: TeamEvent, d: string) => void;
+}) {
   const ws = useWorkspace();
-  const busy = days.filter((d) => (items.get(d) ?? []).length > 0);
+  const busy = days.filter((d) => (items.get(d) ?? []).length > 0 || agenda.has(d));
   return (
     <div className="md:hidden">
       {busy.length === 0 && <p className="px-3 py-8 text-sm text-fg-3">Nothing scheduled in this period.</p>}
       {busy.map((d) => (
         <section key={d} className="border-b border-line px-3 py-2" aria-label={formatDate(d, "long")}>
           <h3 className={cn("mb-1 text-xs font-medium", d === ws.today ? "text-accent-text" : "text-fg-2")}>
-            {d === ws.today ? "Today, " : ""}
-            {formatDate(d, "weekday")}
+            <Link href={`/calendar?view=day&date=${d}`} className="hover:underline">
+              {d === ws.today ? "Today, " : ""}
+              {formatDate(d, "weekday")}
+            </Link>
           </h3>
           <ul className="flex flex-col gap-px">
+            {(agenda.get(d) ?? []).map((i) => (
+              <li key={i.id}>
+                <AgendaLink item={i} draft={drafts.has(d)} />
+              </li>
+            ))}
             {(items.get(d) ?? []).map((item) => (
               <li key={item.kind === "task" ? item.task.id : `${item.event.id}-${d}`}>
                 <Entry item={item} onEvent={(e) => onEvent(e, d)} />
