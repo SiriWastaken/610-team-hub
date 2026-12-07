@@ -345,3 +345,8 @@ body.dragging-card * {
 .markdown .selectedCell {
   background: var(--accent-soft);
 }
+
+/* A robot booked twice at once: red stripes in its lane on the Day view. */
+.hatch-danger {
+  background: repeating-linear-gradient(135deg, var(--danger-soft) 0 6px, color-mix(in srgb, var(--danger) 22%, var(--danger-soft)) 6px 12px);
+}
