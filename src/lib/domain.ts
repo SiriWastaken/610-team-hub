@@ -218,3 +218,82 @@ export interface Actor {
 export type ActionResult<T = null> =
   | { ok: true; data: T }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+/** Kinds of shared, bookable resources. Add a kind here (and a label) to make it bookable on agendas. */
+export const RESOURCE_KINDS = ["robot"] as const;
+export type ResourceKind = (typeof RESOURCE_KINDS)[number];
+
+export const RESOURCE_KIND_LABELS: Record<ResourceKind, { one: string; many: string }> = {
+  robot: { one: "Robot", many: "Robots" },
+};
+
+/** A robot, or later a practice field or other shared thing, that agenda entries can reserve. */
+export interface Resource {
+  id: string;
+  name: string;
+  kind: ResourceKind;
+  /** Retired resources keep their past reservations but cannot be booked again. */
+  archived: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const AGENDA_CATEGORIES = ["build", "testing", "drive_practice", "meeting", "strategy", "outreach", "break", "other"] as const;
+export type AgendaCategory = (typeof AGENDA_CATEGORIES)[number];
+
+export const AGENDA_CATEGORY_LABELS: Record<AgendaCategory, string> = {
+  build: "Build",
+  testing: "Testing",
+  drive_practice: "Drive practice",
+  meeting: "Meeting",
+  strategy: "Strategy",
+  outreach: "Outreach",
+  break: "Break",
+  other: "Other",
+};
+
+/** Keys into the subteam palette, so agenda blocks read by category at a glance. */
+export const AGENDA_CATEGORY_COLORS: Record<AgendaCategory, SubteamColor> = {
+  build: "orange",
+  testing: "violet",
+  drive_practice: "green",
+  meeting: "blue",
+  strategy: "teal",
+  outreach: "rose",
+  break: "slate",
+  other: "amber",
+};
+
+export type AgendaStatus = "draft" | "published";
+
+/** One day's agenda. Its ID is the date. Members see a day's entries only once it is published. */
+export interface AgendaDay {
+  date: DateString;
+  status: AgendaStatus;
+  publishedAt: number | null;
+  publishedBy: string | null;
+  updatedAt: number;
+}
+
+/** A block of time on a day's agenda. Reserving resources here is what makes them busy. */
+export interface AgendaItem {
+  id: string;
+  date: DateString;
+  title: string;
+  description: string;
+  /** "HH:MM", 24-hour, in the team's time zone. End is after start, on the same day. */
+  startTime: string;
+  endTime: string;
+  location: string;
+  category: AgendaCategory;
+  subteamIds: string[];
+  resourceIds: string[];
+  notes: string;
+  /** Bumped on every save, so an edit made from a stale copy is refused instead of overwriting. */
+  rev: number;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: number;
+  updatedAt: number;
+}

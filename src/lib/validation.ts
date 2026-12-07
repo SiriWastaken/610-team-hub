@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isDateString } from "./dates";
-import { EVENT_TYPES, ROLES, SUBTEAM_COLORS, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
+import { AGENDA_CATEGORIES, EVENT_TYPES, RESOURCE_KINDS, ROLES, SUBTEAM_COLORS, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
 
 const id = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
 export const idInput = id;
@@ -92,6 +92,43 @@ export const eventInput = z
   .transform((e) => ({ ...e, endDate: e.endDate ?? e.startDate }))
   .refine((e) => e.startDate <= e.endDate, { message: "End date must be on or after the start date", path: ["endDate"] });
 export type EventInput = z.infer<typeof eventInput>;
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
+const uniqueIds = (max: number, what: string) =>
+  z
+    .array(id)
+    .max(max, `Pick at most ${max} ${what}`)
+    .default([])
+    .refine((ids) => new Set(ids).size === ids.length, `Each ${what.replace(/s$/, "")} can be picked once`);
+
+/** Every editable agenda entry field. Edits merge a patch into the stored entry, then validate it with agendaItemInput. */
+export const agendaItemFields = z.object({
+  date: dateString,
+  title: required("Title", 200),
+  description: text(2000).default(""),
+  startTime: time,
+  endTime: time,
+  location: text(200).default(""),
+  category: z.enum(AGENDA_CATEGORIES).default("build"),
+  subteamIds: uniqueIds(20, "subteams"),
+  resourceIds: uniqueIds(10, "robots"),
+  notes: text(2000).default(""),
+});
+export const agendaItemInput = agendaItemFields.refine((e) => e.startTime < e.endTime, {
+  message: "End time must be after the start time",
+  path: ["endTime"],
+});
+export type AgendaItemInput = z.infer<typeof agendaItemInput>;
+/** The revision an edit was made from; a stale one is refused. Optional, so a drag can move an entry without it. */
+export const revInput = z.number().int().nonnegative().optional();
+
+export const agendaStatusInput = z.object({ date: dateString, status: z.enum(["draft", "published"]) });
+
+export const resourceInput = z.object({
+  name: required("Name", 60),
+  kind: z.enum(RESOURCE_KINDS).default("robot"),
+});
+export type ResourceInput = z.infer<typeof resourceInput>;
 
 export const journalInput = z.object({
   date: dateString,
