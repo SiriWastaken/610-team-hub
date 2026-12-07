@@ -1,6 +1,6 @@
 # Team Hub
 
-Project management for FRC Team 610, the Crescent Coyotes. Kanban boards per subteam (drag cards between columns, type a title and press Enter to add a task), a timeline (Gantt) view, a team calendar, a daily build journal, and Discord summaries, behind Google sign-in with three roles.
+Project management for FRC Team 610, the Crescent Coyotes. Kanban boards per subteam (drag cards between columns, type a title and press Enter to add a task), a timeline (Gantt) view, a team calendar with a Day view for daily agendas and robot bookings, a daily build journal, and Discord summaries, behind Google sign-in with three roles.
 
 Built with Next.js (App Router), TypeScript, Tailwind, Firebase Auth and Firestore.
 
@@ -23,10 +23,19 @@ Emulator data is saved to `.emulator-data/` when `npm run dev` exits and restore
 | Role | Can do |
 | --- | --- |
 | Member | View everything |
-| Executive | Create, edit and delete tasks, projects, events and journal entries; send Discord summaries |
+| Executive | Create, edit and delete tasks, projects, events and journal entries; build and publish daily agendas and book robots; send Discord summaries |
 | Mentor | Everything executives can do, plus manage users, roles, invitations and subteams |
 
 Nobody can join without an invitation, and nobody can change their own role. See [docs/SECURITY.md](docs/SECURITY.md).
+
+## Daily agendas
+
+Calendar, then Day (or click a date in Month or Week). Everyone sees a day's agenda once it is published.
+
+- Executives and up drag on empty time to add an entry, drag an entry to move it, drag its bottom edge to change its length, and press Alt+Up or Alt+Down on a focused entry to nudge it by 15 minutes. Click an entry to edit it.
+- Each robot has a lane beside the agenda showing when it is booked. A robot cannot be booked twice at overlapping times; the form warns while you choose, and the server refuses the save even if two people try at once. Back-to-back bookings (one ends at 4, the next starts at 4) are fine.
+- New days start as drafts that only executives and mentors see. Publish shows the day to everyone; Unpublish hides it again.
+- Add, rename and retire robots with the button at the right of the robot lanes.
 
 ## Scripts
 

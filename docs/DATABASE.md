@@ -66,6 +66,50 @@ Edits save only the fields that changed, inside a transaction, and the merged ta
 ### `events/{id}`
 `title`, `description`, `type` (`competition`, `meeting`, `build`, `outreach`, `other`), `startDate`, `endDate`, `startTime` (`HH:MM` or null for all day), `location`, `subteamId` (or null for team-wide), `createdBy`.
 
+### `resources/{id}`
+Shared things an agenda entry can reserve. Today only robots; `kind` is there so practice fields or other shared spaces can be added later by adding a kind to `RESOURCE_KINDS` in `src/lib/domain.ts`, with no change to agendas or conflict checks.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| name | string | at most 60 characters; unique (case-insensitive) among active resources of the same kind |
+| kind | `robot` | |
+| archived | boolean | retired: keeps its bookings and its lane on days it was booked, but cannot be newly booked |
+| order | number | lane order in the Day view |
+
+Executives and up manage them from the Day view. Retiring and restoring are audit-logged.
+
+### `agendas/{date}`
+One day's agenda, with the date (`YYYY-MM-DD`) as its ID. Created as a draft by the first entry saved on that day.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| date | date string | same as the ID, so days can be queried by range |
+| status | `draft` \| `published` | members see entries only on published days; a day needs at least one entry to be published |
+| publishedAt, publishedBy | timestamp, uid, or null | |
+| updatedAt | timestamp | written by every save of an entry on that day (see below) |
+
+Publishing and unpublishing are audit-logged.
+
+### `agendaItems/{id}`
+A block of time on a day's agenda. Kept separate from `events`: events are dates on the team calendar (competitions, meetings), while agenda entries are timed operational slots that reserve robots.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| date | date string | |
+| title | string | required, at most 200 characters |
+| description, notes | string | at most 2000 characters each |
+| startTime, endTime | `HH:MM` | 24-hour, team time zone; end after start on the same day (latest end 23:59) |
+| location | string | |
+| category | `build` \| `testing` \| `drive_practice` \| `meeting` \| `strategy` \| `outreach` \| `break` \| `other` | sets the block colour |
+| subteamIds | string[] | at most 20, must exist; empty means the whole team |
+| resourceIds | string[] | robots reserved, at most 10, must exist and not be retired (unless the entry already had it) |
+| rev | number | bumped on every save; a form save that sends an older `rev` is refused, so nobody silently overwrites a newer edit |
+| createdBy, updatedBy | uid | |
+
+**Reservations.** A robot is booked for `[startTime, endTime)`: back-to-back entries do not clash. Every create, edit, move and delete runs in a Firestore transaction that reads and writes that day's `agendas/{date}` document (both days when an entry changes date), re-reads the day's entries, and refuses the save if any reserved robot is already held at an overlapping time (`findConflicts` in `src/lib/agenda.ts`). Two simultaneous saves on the same day cannot both commit from the same state: Firestore retries one, and the retry sees the other's booking. Covered by `tests/integration/agenda.test.ts`, including several simultaneous bookings of one robot. The Day view and entry form run the same check only to warn early.
+
+Deleting an entry is audit-logged.
+
 ### `journal/{id}`
 `date`, `title`, `body` (Markdown), `folder` ("" when none, at most 60 characters), `visibleTo` (`member` for everyone, `executive` for executives and mentors, `mentor` for mentors only; missing means everyone), `authorId`, `updatedBy`. Entries above a person's role are left out of every query and rejected by the rules. Saves merge with other people's edits on the server, line by line.
 
@@ -80,4 +124,4 @@ Created by the seed script. Reserved for team-wide settings.
 
 ## Rules
 
-`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events` and `settings`, and the `journal` entries shared with their role; comments have no client access at all, they are read through the server; each person can read their own `notifications`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.
+`firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events`, `settings`, `resources` and `agendas`, the `journal` entries shared with their role, and `agendaItems` on published days (executives and mentors also on draft days); comments have no client access at all, they are read through the server; each person can read their own `notifications`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.

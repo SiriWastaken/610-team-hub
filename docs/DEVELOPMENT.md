@@ -19,7 +19,7 @@ npm run dev
 
 `npm run dev` starts the Auth (9099) and Firestore (8080) emulators with the UI on 4000, imports `.emulator-data/` if present, seeds the admin account, and runs `next dev` on 3000. Data is exported back on exit. Delete `.emulator-data/` for a clean slate.
 
-To see the app with content, `npm run seed:demo` adds fake people, projects, tasks, events and journal entries to the running emulator (dates relative to today). `npm run seed:demo:wipe` removes only those documents; they are marked `demo: true`. Both refuse to run without the emulator host set.
+To see the app with content, `npm run seed:demo` adds fake people, projects, tasks, events, journal entries, robots and two days of agenda (today published, tomorrow a draft) to the running emulator (dates relative to today). `npm run seed:demo:wipe` removes only those documents; they are marked `demo: true`. Both refuse to run without the emulator host set.
 
 Sign in at http://localhost:3000 with the admin username and password, or click "Continue with Google" and add a fake account in the emulator popup. A fake Google account only gets in if a mentor invited its email first (Admin page).
 
@@ -27,8 +27,8 @@ Sign in at http://localhost:3000 with the admin username and password, or click 
 
 | Command | Scope | Notes |
 | --- | --- | --- |
-| `npm run test:unit` | `tests/unit` | Pure logic: permissions, validation, dates, Gantt, calendar, overview, Discord formatting, the production env guard |
-| `npm run test:emulator` | `tests/integration`, `tests/rules` | Services and Firestore rules against throwaway emulators (`firebase.e2e.json` ports, project `demo-teamhub-test`) |
+| `npm run test:unit` | `tests/unit` | Pure logic: permissions, validation, dates, Gantt, calendar, agenda conflicts, time boundaries and day layout, overview, Discord formatting, the production env guard |
+| `npm run test:emulator` | `tests/integration`, `tests/rules` | Services and Firestore rules against throwaway emulators (`firebase.e2e.json` ports, project `demo-teamhub-test`), including simultaneous robot bookings |
 | `npm run test:e2e` | `tests/e2e` | Playwright on desktop Chromium and an iPhone 13 profile. Starts its own emulators (9199/8180) and Next.js on 3100, so it runs alongside `npm run dev`. Needs `.env.local`. |
 
 `npm test` runs `test:unit` then `test:emulator`. The test ports differ from the dev ports on purpose, so tests never touch your local data.

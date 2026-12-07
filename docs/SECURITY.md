@@ -23,10 +23,10 @@ Roles are `member` < `executive` < `mentor`. The permission table is `src/lib/pe
 | Permission | Minimum role |
 | --- | --- |
 | `comment:write`, `task:create`, `task:join` | member |
-| `task:write`, `project:write`, `event:write`, `journal:write`, `discord:send` | executive |
+| `task:write`, `project:write`, `event:write`, `agenda:write`, `resource:manage`, `journal:write`, `discord:send` | executive |
 | `subteam:manage`, `subteam:delete`, `user:manage`, `user:rename`, `invitation:manage`, `audit:read`, `comment:moderate` | mentor (and `ADMIN_EMAILS` admins, except for managing mentors) |
 
-"Write" includes delete. Members can add cards and put themselves on a card (`joinTask`), and may assign only themselves when creating one; changing other fields or taking anyone off a card needs `task:write`. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
+"Write" includes delete. Members can add cards and put themselves on a card (`joinTask`), and may assign only themselves when creating one; changing other fields or taking anyone off a card needs `task:write`. Members can comment on any card and delete their own comments; deleting someone else's needs `comment:moderate`. Attachments are links only and must be http or https, so a `javascript:` link can never be stored. The most destructive actions (deleting a subteam and its tasks, changing roles, disabling users) are mentor only. Agendas: `agenda:write` covers creating, editing, moving, deleting and publishing entries and seeing draft days; members get only published days from `listAgenda` and the rules. `resource:manage` covers adding, renaming, retiring and restoring robots. Every service function calls `assertCan(actor.role, permission)` before doing anything; the UI hides controls the user cannot use, but the server never trusts that.
 
 Privilege rules enforced in `src/server/services/users.ts`:
 - Nobody can change their own role, disable or delete themselves.
@@ -40,7 +40,7 @@ All writes are validated with zod schemas (`src/lib/validation.ts`). Destructive
 
 ## Firestore rules
 
-The browser never writes to Firestore, and `firestore.rules` denies all client writes. Reads are limited to active users, and invitations and audit logs to mentors. See [DATABASE.md](DATABASE.md#rules).
+The browser never writes to Firestore, and `firestore.rules` denies all client writes. Reads are limited to active users, invitations and audit logs to mentors, and agenda entries on draft days to executives and mentors. See [DATABASE.md](DATABASE.md#rules).
 
 ## The local testing account
 
