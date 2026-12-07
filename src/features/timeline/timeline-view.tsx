@@ -212,15 +212,23 @@ export function TimelineView() {
                             onClick={() => openTask(b.task.id)}
                             onKeyDown={(e) => onRowKey(e, b.task.id, ids)}
                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                            className={cn("min-w-0 flex-1 truncate text-left", done && "text-fg-3 line-through decoration-fg-3/50")}
+                            className={cn("min-w-0 flex-1 truncate text-left", b.critical && "text-danger", done && "text-fg-3 line-through decoration-fg-3/50")}
+                            title={b.critical ? "On the critical path: any delay here delays the project" : undefined}
                           >
                             {b.task.title}
                           </button>
-                          {!done && (
-                            <>
-                              <PriorityIcon priority={b.task.priority} className="sm:hidden" />
-                              <PriorityTag priority={b.task.priority} className="hidden sm:block" />
-                            </>
+                          {!done && b.dependents >= 2 ? (
+                            <span className="shrink-0 rounded bg-danger px-1.5 py-px text-2xs font-semibold text-white" title={`${b.dependents} tasks are waiting on this`}>
+                              <span className="sm:hidden">!!</span>
+                              <span className="hidden sm:inline">Extremely urgent</span>
+                            </span>
+                          ) : (
+                            !done && (
+                              <>
+                                <PriorityIcon priority={b.task.priority} className="sm:hidden" />
+                                <PriorityTag priority={b.task.priority} className="hidden sm:block" />
+                              </>
+                            )
                           )}
                         </div>
                       );
@@ -315,13 +323,13 @@ function DateHeader({ days, dayWidth, today }: { days: string[]; dayWidth: numbe
 
 function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpen: () => void }) {
   const ws = useWorkspace();
-  const color = `var(--sub-${ws.lookup.subteam(bar.task.subteamId)?.color ?? "slate"})`;
+  const color = bar.critical ? "var(--danger)" : `var(--sub-${ws.lookup.subteam(bar.task.subteamId)?.color ?? "slate"})`;
   const done = bar.task.status === "completed";
   const top = bar.row * ROW + 7;
   const s = bar.task.startDate;
   const d = bar.task.dueDate;
   const dates = s && d && s !== d ? `${formatDate(s)} to ${formatDate(d)}` : s && d ? formatDate(d) : d ? `due ${formatDate(d)}` : `starts ${formatDate(s!)}`;
-  const label = `${bar.task.title}, ${dates}${bar.overdue ? ", overdue" : ""}${done ? ", completed" : ""}`;
+  const label = `${bar.task.title}, ${dates}${bar.critical ? ", on the critical path" : ""}${bar.overdue ? ", overdue" : ""}${done ? ", completed" : ""}`;
   // Titles that do not fit sit to the right of the bar, where nothing else is drawn on that row.
   const outside = (left: number, fontSize = 11) => (
     <span
@@ -386,7 +394,8 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
 
 /**
  * Finish-to-start arrows from a task to the ones waiting on it, drawn straight (see arrowPath).
- * A dependency that ends on or after its dependent's start is a scheduling conflict and is drawn in red.
+ * A dependency that ends on or after its dependent's start is a scheduling conflict and is drawn in red,
+ * as are the links of the critical path.
  */
 function Dependencies({
   layout,
@@ -414,7 +423,8 @@ function Dependencies({
         const into = layout.filter((l) => l.to === to);
         const spread = (into.findIndex((l) => l.from === from) - (into.length - 1) / 2) * 5;
         const d = arrowPath(from, to, dayWidth, ROW, spread);
-        const late = Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
+        // Red for a scheduling conflict, and along the critical path.
+        const late = (from.critical && to.critical) || Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
         return (
           <path
             key={`${from.task.id}-${to.task.id}`}
