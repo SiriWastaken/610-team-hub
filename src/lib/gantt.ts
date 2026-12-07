@@ -147,3 +147,26 @@ export function withGanttOrder(tasks: Task[], ids: string[]): Task[] {
   const at = new Map(ids.map((id, i) => [id, (i + 1) * 1024]));
   return tasks.map((t) => (at.has(t.id) ? { ...t, ganttOrder: at.get(t.id) as number } : t));
 }
+
+/**
+ * A dependency arrow with at most one bend, never looping back. If the next task starts after this one
+ * ends: right from the end of the bar, then straight down (or up) into the start of the next one. If they
+ * overlap: one straight vertical line from this bar into the next, inside both.
+ */
+export function arrowPath(from: GanttBar, to: GanttBar, dayWidth: number, row: number, spread = 0): string {
+  const half = (b: GanttBar) => (b.milestone ? 10 : row / 2 - 7);
+  const left = (b: GanttBar) => (b.milestone ? (b.start + 0.5) * dayWidth : b.start * dayWidth + 1);
+  const right = (b: GanttBar) => (b.milestone ? (b.start + 0.5) * dayWidth : (b.end + 1) * dayWidth - 1);
+  const dir = to.row >= from.row ? 1 : -1;
+  const y1 = from.row * row + row / 2;
+  const y2 = to.row * row + row / 2 - half(to) * dir;
+  // Just inside the start of the next bar (its centre for a milestone).
+  const x = left(to) + (to.milestone ? 0 : Math.min(8, (right(to) - left(to)) / 2)) + spread;
+  const x1 = right(from) + (from.milestone ? 8 : 0);
+  if (x - x1 >= 6) {
+    const r = Math.min(4, Math.abs(y2 - y1));
+    return `M${x1} ${y1} H${x - r} Q${x} ${y1} ${x} ${y1 + r * dir} V${y2}`;
+  }
+  const xs = Math.min(Math.max(x, left(from) + 4), right(from) - 4);
+  return `M${xs} ${y1 + half(from) * dir} V${y2}`;
+}

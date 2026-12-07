@@ -14,7 +14,7 @@ import type { Task } from "@/lib/domain";
 import { EmptyState } from "@/components/ui/misc";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { addDays, dayOfWeek, diffDays, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
-import { barLabel, buildGantt, moveTo, withGanttOrder, type GanttBar } from "@/lib/gantt";
+import { arrowPath, barLabel, buildGantt, moveTo, withGanttOrder, type GanttBar } from "@/lib/gantt";
 import { useRowDrag } from "./row-drag";
 
 const ZOOMS = {
@@ -385,8 +385,7 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
 }
 
 /**
- * Finish-to-start arrows from a task to the ones waiting on it. When the next task starts before the
- * first one ends, the line steps out and back so the arrowhead still meets the start of the bar.
+ * Finish-to-start arrows from a task to the ones waiting on it, drawn straight (see arrowPath).
  * A dependency that ends on or after its dependent's start is a scheduling conflict and is drawn in red.
  */
 function Dependencies({
@@ -401,7 +400,6 @@ function Dependencies({
   height: number;
 }) {
   if (layout.length === 0) return null;
-  const r = 4;
   return (
     <svg className="pointer-events-none absolute inset-0 z-[2] text-fg-2" width={width} height={height} aria-hidden>
       <defs>
@@ -415,24 +413,8 @@ function Dependencies({
         // Several arrows into one bar arrive a few pixels apart, so each keeps its own arrowhead.
         const into = layout.filter((l) => l.to === to);
         const spread = (into.findIndex((l) => l.from === from) - (into.length - 1) / 2) * 5;
-        const x1 = from.milestone ? from.start * dayWidth + dayWidth / 2 + 8 : (from.end + 1) * dayWidth - 1;
-        const y1 = from.row * ROW + ROW / 2;
-        const x2 = to.milestone ? to.start * dayWidth + dayWidth / 2 - 9 : to.start * dayWidth + 1;
-        const y2 = to.row * ROW + ROW / 2 + spread;
-        const down = y2 > y1 ? 1 : -1;
+        const d = arrowPath(from, to, dayWidth, ROW, spread);
         const late = Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
-        let d: string;
-        if (x2 - x1 >= 16) {
-          // Room to turn between the bars: right, down, right.
-          const mid = x1 + 8;
-          d = `M${x1} ${y1} H${mid - r} Q${mid} ${y1} ${mid} ${y1 + r * down} V${y2 - r * down} Q${mid} ${y2} ${mid + r} ${y2} H${x2}`;
-        } else {
-          // Overlap: out to the right, down to the gap between rows, back left past the target, then in.
-          const out = x1 + 8;
-          const back = x2 - 10;
-          const gap = y2 - (ROW / 2) * down;
-          d = `M${x1} ${y1} H${out} V${gap} H${back} V${y2} H${x2}`;
-        }
         return (
           <path
             key={`${from.task.id}-${to.task.id}`}
