@@ -30,6 +30,7 @@ import type { ChecklistOp } from "@/lib/validation";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/field";
 import { MentionInput, MentionText } from "@/features/mentions/mention-text";
@@ -162,7 +163,7 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
             </Select>
           </Field>
           <Field label="Due date" htmlFor="new-due">
-            <Input id="new-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DatePicker id="new-due" label="Due date" placeholder="No due date" value={dueDate || null} onChange={(d) => setDueDate(d ?? "")} />
           </Field>
         </div>
         <Button variant="primary" type="submit" disabled={pending || !title.trim()} className="self-end">
@@ -414,61 +415,29 @@ function Dates({ task, canEdit, save, autoFocus }: { task: Task; canEdit: boolea
       <div className="grid grid-cols-2 gap-1.5">
         <label className="flex flex-col gap-1 text-2xs text-fg-3">
           Start
-          <DateInput
+          <DatePicker
             id="card-start"
             label="Start date"
+            placeholder="No start"
             disabled={!canEdit}
             value={task.startDate}
-            onSave={(startDate) => save(startDate && task.dueDate && startDate > task.dueDate ? { startDate, dueDate: startDate } : { startDate })}
+            onChange={(startDate) => save(startDate && task.dueDate && startDate > task.dueDate ? { startDate, dueDate: startDate } : { startDate })}
           />
         </label>
         <label className="flex flex-col gap-1 text-2xs text-fg-3">
           Due
-          <DateInput
+          <DatePicker
             id="card-due"
             label="Due date"
+            placeholder="No due date"
             autoFocus={autoFocus}
             disabled={!canEdit}
             value={task.dueDate}
-            onSave={(dueDate) => save(dueDate && task.startDate && dueDate < task.startDate ? { dueDate, startDate: dueDate } : { dueDate })}
+            onChange={(dueDate) => save(dueDate && task.startDate && dueDate < task.startDate ? { dueDate, startDate: dueDate } : { dueDate })}
           />
         </label>
       </div>
     </fieldset>
-  );
-}
-
-/** Saves when focus leaves, not on every keystroke: typing a year passes through values like 0002-01-01. */
-function DateInput({
-  id,
-  label,
-  value,
-  disabled,
-  onSave,
-  autoFocus,
-}: {
-  id: string;
-  label: string;
-  value: string | null;
-  disabled: boolean;
-  onSave: (v: string | null) => Promise<boolean>;
-  autoFocus?: boolean;
-}) {
-  return (
-    <Input
-      key={value}
-      autoFocus={autoFocus}
-      id={id}
-      aria-label={label}
-      type="date"
-      disabled={disabled}
-      defaultValue={value ?? ""}
-      onBlur={async (e) => {
-        const input = e.currentTarget;
-        const next = input.value || null;
-        if (next !== value && !(await onSave(next))) input.value = value ?? "";
-      }}
-    />
   );
 }
 

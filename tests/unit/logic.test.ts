@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkOff, columnAt, orderBetween, slotIndex } from "@/lib/board";
 import { applyChecklistOp, checklistProgress } from "@/lib/checklists";
 import { calendarItems } from "@/lib/calendar";
-import { addDays, addMonths, diffDays, isDateString, monthGridDays, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
+import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Project, TeamEvent } from "@/lib/domain";
 import { barLabel, buildGantt } from "@/lib/gantt";
@@ -231,5 +231,28 @@ describe("checklists", () => {
     expect(checklistProgress(lists)).toEqual({ done: 1, total: 2 });
     expect(applyChecklistOp(lists, { op: "addItem", listId: "gone", itemId: "3", text: "x" })).toEqual(lists);
     expect(applyChecklistOp(lists, { op: "deleteList", listId: "a" })).toEqual([]);
+  });
+});
+
+describe("typed dates", () => {
+  it("reads the ways people write a date, and refuses nonsense", () => {
+    const today = "2026-12-06";
+    const cases: [string, string | null][] = [
+      ["2027-01-09", "2027-01-09"],
+      ["today", today],
+      ["Tomorrow", "2026-12-07"],
+      ["1/9", "2027-01-09"],
+      ["12/20", "2026-12-20"],
+      ["12/1", "2026-12-01"],
+      ["1/9/27", "2027-01-09"],
+      ["Jan 9", "2027-01-09"],
+      ["january 9th, 2028", "2028-01-09"],
+      ["9 Jan", "2027-01-09"],
+      ["Feb 30", null],
+      ["13/1", null],
+      ["soon", null],
+      ["", null],
+    ];
+    for (const [text, want] of cases) expect([text, parseDateInput(text, today)]).toEqual([text, want]);
   });
 });

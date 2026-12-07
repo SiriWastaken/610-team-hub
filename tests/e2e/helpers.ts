@@ -77,3 +77,12 @@ export async function pointerDrag(page: Page, from: Locator, to: Locator): Promi
   for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + a.width / 2 + ((b.x - a.x) * i) / 12, a.y + 12 + ((b.y + 4 - a.y - 12) * i) / 12);
   await page.mouse.up();
 }
+
+/** Sets a date field the way a person would: open its calendar, type the date, press Enter. */
+export async function setDate(page: Page, field: Locator, date: string): Promise<void> {
+  await field.click();
+  const typed = page.getByRole("dialog", { name: "Calendar" }).getByLabel("Type a date");
+  await typed.fill(date);
+  await typed.press("Enter");
+  await expect(field).toHaveAttribute("data-value", date);
+}

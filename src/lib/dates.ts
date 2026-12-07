@@ -110,3 +110,33 @@ export function formatTimestamp(ms: number): string {
     timeZone: TEAM_TIME_ZONE,
   }).format(new Date(ms));
 }
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * A date typed by hand: "2027-01-09", "1/9", "1/9/27", "Jan 9", "9 Jan 2027", "today", "tomorrow".
+ * Without a year it means the next time that day comes round, counting the last two months as recent.
+ */
+export function parseDateInput(text: string, today: DateString): DateString | null {
+  const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
+  if (!t) return null;
+  if (t === "today") return today;
+  if (t === "tomorrow") return addDays(today, 1);
+  if (t === "yesterday") return addDays(today, -1);
+  if (isDateString(t)) return t;
+  let m: RegExpMatchArray | null;
+  let month = 0;
+  let day = 0;
+  let year: number | null = null;
+  if ((m = t.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/))) [month, day, year] = [+m[1], +m[2], m[3] ? +m[3] : null];
+  else if ((m = t.match(/^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/))) [month, day, year] = [MONTHS.indexOf(m[1].slice(0, 3)) + 1, +m[2], m[3] ? +m[3] : null];
+  else if ((m = t.match(/^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)\.?(?: (\d{4}))?$/))) [month, day, year] = [MONTHS.indexOf(m[2].slice(0, 3)) + 1, +m[1], m[3] ? +m[3] : null];
+  else return null;
+  if (year !== null && year < 100) year += 2000;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const build = (y: number) => `${y}-${pad(month)}-${pad(day)}`;
+  const thisYear = +today.slice(0, 4);
+  let date = build(year ?? thisYear);
+  if (year === null && isDateString(date) && diffDays(date, today) > 60) date = build(thisYear + 1);
+  return isDateString(date) ? date : null;
+}

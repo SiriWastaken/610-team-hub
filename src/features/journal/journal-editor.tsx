@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { deleteJournalAction, markMentionsReadAction, updateJournalAction } from "@/app/actions";
@@ -168,12 +169,13 @@ export function JournalEditor({
           <ArrowLeft className="size-4" />
         </Link>
         {canEdit ? (
-          <input
-            type="date"
-            aria-label="Entry date"
+          <DatePicker
+            label="Entry date"
+            variant="quiet"
+            clearable={false}
+            className="w-auto"
             value={doc.date}
-            onChange={(e) => e.target.value && setDoc((d) => ({ ...d, date: e.target.value }))}
-            className="rounded bg-transparent text-xs text-fg-2 outline-none hover:bg-hover focus-visible:bg-hover"
+            onChange={(v) => v && setDoc((d) => ({ ...d, date: v }))}
           />
         ) : (
           <span>{formatDate(entry.date, "long")}</span>

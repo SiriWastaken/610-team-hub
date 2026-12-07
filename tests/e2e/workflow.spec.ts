@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { adminDb, login, loginAdmin, plusDays, pointerDrag, today } from "./helpers";
+import { adminDb, login, loginAdmin, plusDays, pointerDrag, setDate, today } from "./helpers";
 
 // One season's worth of setup, done in order the way a mentor and executive would.
 test.describe.configure({ mode: "serial" });
@@ -65,8 +65,15 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await expect(card.getByLabel("Due date")).toBeFocused();
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Project" }).click();
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Members" }).click();
-  await card.getByLabel("Start date").fill(today());
-  await card.getByLabel("Due date").fill(plusDays(today(), 5));
+  await setDate(page, card.getByLabel("Start date"), today());
+  await setDate(page, card.getByLabel("Due date"), plusDays(today(), 5));
+  // Escape closes only the calendar, never the card under it.
+  await card.getByLabel("Due date").click();
+  await expect(page.getByRole("dialog", { name: "Calendar" }).getByRole("gridcell", { name: /, \d{4}$/ }).first()).toBeVisible();
+  await shot(page, "02a-date-picker");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Calendar" })).toHaveCount(0);
+  await expect(card.getByLabel("Title", { exact: true })).toBeVisible();
   await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
   await card.getByRole("menuitemcheckbox", { name: "exec" }).click();
   await card.getByRole("menuitemcheckbox", { name: "member" }).click();
@@ -108,8 +115,8 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await newTask("Write auto routines");
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dates" }).click();
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Project" }).click();
-  await card.getByLabel("Due date").fill(plusDays(today(), 12));
-  await card.getByLabel("Start date").fill(plusDays(today(), 6));
+  await setDate(page, card.getByLabel("Due date"), plusDays(today(), 12));
+  await setDate(page, card.getByLabel("Start date"), plusDays(today(), 6));
   await card.getByLabel("Project").selectOption({ label: "Swerve drivetrain" });
   // Dependencies: the picker suggests tasks before anything is typed; typing narrows it and Enter adds.
   await card.getByRole("toolbar", { name: "Add to card" }).getByRole("button", { name: "Dependency" }).click();
@@ -120,14 +127,12 @@ test("executive creates a project and tasks, edits, completes, and the views agr
   await card.getByRole("button", { name: "Done" }).click();
   // Dates save when focus leaves, so half-typed years never reach the server. A start after the due
   // date carries the due date along instead of failing; the same day for both is fine.
-  await card.getByLabel("Start date").fill(plusDays(today(), 13));
-  await card.getByLabel("Start date").blur();
-  await expect(card.getByLabel("Due date")).toHaveValue(plusDays(today(), 13));
+  await setDate(page, card.getByLabel("Start date"), plusDays(today(), 13));
+  await expect(card.getByLabel("Due date")).toHaveAttribute("data-value", plusDays(today(), 13));
   await expect.poll(saved("Write auto routines")).toMatchObject({ startDate: plusDays(today(), 13), dueDate: plusDays(today(), 13) });
-  await card.getByLabel("Start date").fill(plusDays(today(), 6));
-  await card.getByLabel("Start date").blur();
-  await expect(card.getByLabel("Start date")).toHaveValue(plusDays(today(), 6));
-  await expect(card.getByLabel("Due date")).toHaveValue(plusDays(today(), 13));
+  await setDate(page, card.getByLabel("Start date"), plusDays(today(), 6));
+  await expect(card.getByLabel("Start date")).toHaveAttribute("data-value", plusDays(today(), 6));
+  await expect(card.getByLabel("Due date")).toHaveAttribute("data-value", plusDays(today(), 13));
   // Rename inline: Enter saves.
   await card.getByLabel("Title").fill("Write three-piece auto");
   await page.keyboard.press("Enter");
@@ -226,8 +231,8 @@ test("calendar events can be added and appear on overview", async ({ page }) => 
   await page.getByRole("button", { name: "New event" }).click();
   await page.getByLabel("Title").fill("Week 1 District Event");
   await page.getByRole("dialog").getByLabel("Type").selectOption("competition");
-  await page.getByRole("dialog").getByLabel("Starts").fill(plusDays(today(), 2));
-  await page.getByRole("dialog").getByLabel("Ends").fill(plusDays(today(), 3));
+  await setDate(page, page.getByRole("dialog").getByLabel("Starts"), plusDays(today(), 2));
+  await setDate(page, page.getByRole("dialog").getByLabel("Ends"), plusDays(today(), 3));
   await page.getByRole("button", { name: "Add event" }).click();
   await expect(page.getByText("Event added")).toBeVisible();
   await expect(page.locator(`[data-date="${plusDays(today(), 3)}"]`).getByRole("button", { name: /Week 1 District Event/ })).toBeVisible();
@@ -536,10 +541,10 @@ test("tasks can be started from anywhere: the C key, the palette, a calendar day
   }).toPass();
   await page.getByLabel("Task title").fill("Book the practice field");
   await page.getByRole("dialog").getByLabel("Board").selectOption({ label: "Programming" });
-  await page.getByRole("dialog").getByLabel("Due date").fill(plusDays(today(), 3));
+  await setDate(page, page.getByRole("dialog").getByLabel("Due date"), plusDays(today(), 3));
   await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
   await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Book the practice field");
-  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveValue(plusDays(today(), 3));
+  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveAttribute("data-value", plusDays(today(), 3));
   await page.keyboard.press("Escape");
 
   // A calendar day offers a task due that day.
@@ -550,7 +555,7 @@ test("tasks can be started from anywhere: the C key, the palette, a calendar day
   await page.getByLabel("Task title").fill("Print pit banners");
   await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click();
   await expect(page.getByRole("dialog").getByLabel("Title", { exact: true })).toHaveValue("Print pit banners");
-  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveValue(plusDays(today(), 4));
+  await expect(page.getByRole("dialog").getByLabel("Due date")).toHaveAttribute("data-value", plusDays(today(), 4));
   await page.keyboard.press("Escape");
   await expect(day.getByRole("button", { name: /Print pit banners/ })).toBeVisible();
 

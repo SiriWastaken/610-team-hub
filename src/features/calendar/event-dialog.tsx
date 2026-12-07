@@ -5,6 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { createEventAction, deleteEventAction, updateEventAction } from "@/app/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
@@ -115,15 +116,16 @@ function EventForm({ event, defaultDate, onClose }: { event: TeamEvent | null; d
           </Select>
         </Field>
         <Field label="Starts" htmlFor="e-start" error={errors.startDate}>
-          <Input
+          <DatePicker
             id="e-start"
-            type="date"
-            value={d.startDate}
-            onChange={(e) => setD((x) => ({ ...x, startDate: e.target.value, endDate: x.endDate < e.target.value ? e.target.value : x.endDate }))}
+            label="Starts"
+            clearable={false}
+            value={d.startDate || null}
+            onChange={(v) => v && setD((x) => ({ ...x, startDate: v, endDate: x.endDate < v ? v : x.endDate }))}
           />
         </Field>
         <Field label="Ends" htmlFor="e-end" error={errors.endDate}>
-          <Input id="e-end" type="date" value={d.endDate} min={d.startDate} onChange={(e) => set("endDate", e.target.value)} />
+          <DatePicker id="e-end" label="Ends" clearable={false} value={d.endDate || null} min={d.startDate} onChange={(v) => v && set("endDate", v)} />
         </Field>
         <Field label="Time" htmlFor="e-time" error={errors.startTime} hint="Optional">
           <Input id="e-time" type="time" value={d.startTime} onChange={(e) => set("startTime", e.target.value)} />
