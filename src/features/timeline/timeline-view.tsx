@@ -87,10 +87,17 @@ export function TimelineView() {
               </option>
             ))}
           </Select>
-          <label className="flex h-7 items-center gap-1.5 text-sm text-fg-2">
-            <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} className="accent-[var(--accent)]" />
+          <button
+            type="button"
+            aria-pressed={hideDone}
+            onClick={() => setHideDone((h) => !h)}
+            className={cn(
+              "h-7 shrink-0 rounded-md border px-2.5 text-sm",
+              hideDone ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong text-fg-2 hover:bg-hover",
+            )}
+          >
             Hide completed
-          </label>
+          </button>
           <div role="group" aria-label="Zoom" className="flex rounded-md border border-line-strong p-0.5">
             {(Object.keys(ZOOMS) as Zoom[]).map((k) => (
               <button
