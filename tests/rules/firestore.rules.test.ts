@@ -80,6 +80,12 @@ describe("writes are server-only", () => {
       await assertFails(deleteDoc(doc(as(uid), "tasks/t1")));
     }
   });
+  it("team settings are readable by everyone and writable by no client, so the critical path switch goes through the server's role check", async () => {
+    for (const uid of ["member", "exec", "mentor"]) {
+      await assertSucceeds(getDoc(doc(as(uid), "settings/timeline")));
+      await assertFails(setDoc(doc(as(uid), "settings/timeline"), { criticalPath: false }));
+    }
+  });
   it("comments are server-only too, for reads and writes", async () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "tasks/t1/comments/c1"), { body: "hi", authorId: "member" }));
     for (const uid of ["member", "exec", "mentor"]) {

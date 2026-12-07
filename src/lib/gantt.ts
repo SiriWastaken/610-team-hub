@@ -36,7 +36,7 @@ export interface GanttLayout {
  * Lays tasks out on a day grid. A task spans startDate..dueDate; with only one of them it is a one-day
  * milestone. Tasks without dates are counted as unscheduled rather than drawn at a fake position.
  */
-export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString): GanttLayout {
+export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString, showCritical = true): GanttLayout {
   const to = addDays(from, days - 1);
   let unscheduled = 0;
   let outOfRange = 0;
@@ -89,7 +89,7 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
   for (const t of tasks) if (t.status !== "completed") for (const id of t.dependsOn) waiting.set(id, (waiting.get(id) ?? 0) + 1);
   for (const g of ordered) {
     for (const b of g.bars) b.dependents = b.task.status === "completed" ? 0 : (waiting.get(b.task.id) ?? 0);
-    for (const b of criticalPath(g.bars)) b.critical = true;
+    if (showCritical) for (const b of criticalPath(g.bars)) b.critical = true;
   }
 
   const byId = new Map(ordered.flatMap((g) => g.bars.map((b) => [b.task.id, b] as const)));

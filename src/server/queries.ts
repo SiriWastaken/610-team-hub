@@ -20,6 +20,12 @@ import { db } from "./firebase-admin";
 // Every query takes the Actor so callers cannot forget to authenticate first.
 // React `cache` dedupes identical reads within one request (layout + page share them).
 
+/** Team-wide timeline options. The critical path shows unless an executive turned it off. */
+export const getTimelineSettings = cache(async (_actor: Actor) => {
+  const snap = await col("settings").doc("timeline").get();
+  return { criticalPath: snap.get("criticalPath") !== false };
+});
+
 export const listSubteams = cache(async (_actor: Actor) => {
   const snap = await col("subteams").orderBy("order").get();
   return snap.docs.map(toSubteam);

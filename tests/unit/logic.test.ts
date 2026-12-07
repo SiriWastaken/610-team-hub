@@ -151,6 +151,10 @@ describe("gantt layout", () => {
     b = byTitle([{ ...design, status: "completed" }, short, build, wire, solo]);
     expect(Object.values(b).filter((x) => x.critical).map((x) => x.task.title)).toEqual(["Order", "Build"]);
     expect(b.Design.dependents).toBe(0);
+    // Turned off for the team: nothing is red, but the urgent count stays.
+    const off = buildGantt([design, short, build, wire, solo], [], "2027-01-03", 14, TODAY, false).groups[0].bars;
+    expect(off.some((x) => x.critical)).toBe(false);
+    expect(off.find((x) => x.task.id === design.id)?.dependents).toBe(2);
     // A dependency loop does not hang.
     const x = task({ id: "cx", startDate: "2027-01-03", dependsOn: ["cy"] });
     const y = task({ id: "cy", startDate: "2027-01-04", dependsOn: ["cx"] });

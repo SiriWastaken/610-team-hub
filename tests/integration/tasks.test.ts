@@ -16,6 +16,8 @@ import {
   setTaskStatus,
   updateTask,
 } from "@/server/services/tasks";
+import { getTimelineSettings } from "@/server/queries";
+import { setCriticalPath } from "@/server/services/settings";
 import { auditActions, makeSubteam, makeUser, resetEmulators } from "./helpers";
 
 let member: Actor, exec: Actor, mentor: Actor, subteamId: string;
@@ -94,6 +96,20 @@ describe("timeline order", () => {
     expect([sb.get("ganttOrder"), sa.get("ganttOrder")]).toEqual([1024, 2048]);
     await expect(arrangeTasks(member, [a.id, a.id])).rejects.toBeInstanceOf(ValidationError);
     await expect(arrangeTasks(member, [a.id, "ghost"])).rejects.toThrow(/not found/i);
+  });
+});
+
+describe("critical path setting", () => {
+  it("lets executives and mentors turn it off and on for everyone, but not members", async () => {
+    const shown = async () => (await getTimelineSettings(member)).criticalPath;
+    expect(await shown()).toBe(true);
+    await expect(setCriticalPath(member, false)).rejects.toBeInstanceOf(ForbiddenError);
+    await setCriticalPath(exec, false);
+    expect((await db().doc("settings/timeline").get()).get("criticalPath")).toBe(false);
+    await setCriticalPath(mentor, true);
+    expect((await db().doc("settings/timeline").get()).get("criticalPath")).toBe(true);
+    await expect(setCriticalPath(exec, "yes")).rejects.toBeInstanceOf(ValidationError);
+    expect(await auditActions()).toContain("settings.criticalPath");
   });
 });
 
