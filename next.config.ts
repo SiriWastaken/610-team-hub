@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
     },
   },
   devIndicators: false,
-  serverExternalPackages: ["firebase-admin"],
+  serverExternalPackages: ["firebase-admin", "discord.js"],
   experimental: {
     serverActions: {
       // VS Code dev tunnels rewrite Origin to localhost:<port> but send the tunnel host in x-forwarded-host,

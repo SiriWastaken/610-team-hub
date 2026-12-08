@@ -44,6 +44,15 @@ export function formatTaskSummary(o: SummaryOptions): string {
   return [header, ...sections, `${open.length} open ${open.length === 1 ? "task" : "tasks"}`].join("\n\n");
 }
 
+/** Overdue, today and tomorrow, for the morning post and `/tasks due`. Empty when nothing is due. */
+export function formatDueSoon(o: SummaryOptions): string {
+  const soon = o.tasks
+    .filter((t) => t.status !== "completed" && t.dueDate && diffDays(o.today, t.dueDate) <= 1)
+    .sort((a, b) => (a.dueDate as string).localeCompare(b.dueDate as string) || a.title.localeCompare(b.title));
+  if (soon.length === 0) return "";
+  return [`**${o.subteamName}: due soon** (${formatDate(o.today, "weekday")})`, ...soon.map((t) => line(t, o))].join("\n");
+}
+
 /** Split on line boundaries so each Discord message stays under the 2000 character limit. */
 export function splitForDiscord(text: string, limit = DISCORD_MESSAGE_LIMIT): string[] {
   const out: string[] = [];

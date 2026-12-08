@@ -83,9 +83,18 @@ Team Hub posts the same way the scouting bot posts its alerts (`api/scouting_api
 2. The bot was invited with View Channel and Send Messages. Make sure it can see each subteam channel (channel permissions, add the bot or its role).
 3. Put each channel ID on its subteam in Team Hub (Admin, Subteams).
 
-Team Hub needs only the token. It does not use the scouting bot's interactions endpoint, public key, slash commands or tick secret, and it does not change the bot's registration. Slash commands for Team Hub (for example `/tasks`) would need a route in the scouting dashboard and are not built.
+Team Hub needs only the token. It does not use the scouting bot's interactions endpoint, public key, slash commands or tick secret, and it does not change the bot's registration. Slash commands are served by the bot below, not by the scouting dashboard.
 
-Delivery has only been tested with a mocked Discord API.
+### The bot
+
+With `DISCORD_BOT_TOKEN` set, the server connects the bot to Discord's gateway when it starts (`src/server/discord-bot.ts`, started from `src/instrumentation.ts`), so `npm run dev` brings it up and stopping the server takes it down. A production server must set `DISCORD_BOT=on`, and cannot be serverless.
+
+- `/tasks board [subteam]`: the open-task summary. `/tasks due [subteam]`: overdue and due today or tomorrow. The subteam defaults to the one whose channel you are in. Read-only: Discord accounts are not linked to Team Hub accounts, so there is no role to check.
+- Posts to each subteam's channel: a new assignee on a card, an @mention on a card (journal mentions are never posted), and at 8 AM Toronto time a due-soon list (once a day; the date is kept in `settings/discordBot`).
+
+**Use a separate bot application for this.** If the scouting bot has an Interactions Endpoint URL set in the Developer Portal, Discord sends slash commands there and never to the gateway, so `/tasks` would fail. The bot only creates its own `/tasks` command, so it will not remove the scouting bot's commands. In dev the data comes from the emulator, so channel IDs must be set on its subteams too.
+
+Delivery has only been tested with a mocked Discord API; the bot has not been run against Discord.
 
 ## Conventions
 

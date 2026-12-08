@@ -3,7 +3,7 @@ import { checkOff, columnAt, orderBetween, slotIndex } from "@/lib/board";
 import { applyChecklistOp, checklistProgress } from "@/lib/checklists";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
-import { formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
+import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Project, TeamEvent } from "@/lib/domain";
 import { arrowPath, barLabel, buildGantt, moveTo, withGanttOrder } from "@/lib/gantt";
 import { buildOverview } from "@/lib/overview";
@@ -235,6 +235,22 @@ describe("discord summary", () => {
     expect(text).not.toContain("Done");
     expect(text).toContain("3 open tasks");
     expect(text).not.toMatch(/@everyone|—/);
+  });
+  it("lists only overdue, today and tomorrow for the due-soon post", () => {
+    const base = { subteamName: "Build", today: TODAY, assigneeNames: {}, projectNames: {} };
+    const text = formatDueSoon({
+      ...base,
+      tasks: [
+        task({ title: "Late", dueDate: "2027-01-09" }),
+        task({ title: "Tomorrow", dueDate: "2027-01-11" }),
+        task({ title: "Later", dueDate: "2027-01-12" }),
+        task({ title: "Done", dueDate: "2027-01-10", status: "completed" }),
+      ],
+    });
+    expect(text).toContain("**Build: due soon**");
+    expect(text).toMatch(/Late[\s\S]*Tomorrow/);
+    expect(text).not.toMatch(/Later|Done/);
+    expect(formatDueSoon({ ...base, tasks: [task({ title: "Later", dueDate: "2027-01-12" })] })).toBe("");
   });
   it("splits long summaries under Discord's 2000 character limit", () => {
     const parts = splitForDiscord(Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n"));
