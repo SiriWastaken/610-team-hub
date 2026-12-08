@@ -79,7 +79,7 @@ export function CalendarView({
   const prev = view === "month" ? addMonths(anchor, -1) : addDays(anchor, -step);
   const next = view === "month" ? addMonths(anchor, 1) : addDays(anchor, step);
   const month = anchor.slice(0, 7);
-  const title = view === "month" ? formatDate(anchor, "month") : view === "week" ? `Week of ${formatDate(startOfWeek(anchor))}` : formatDate(anchor, "long");
+  const title = view === "month" ? formatDate(anchor, "month") : view === "week" ? weekTitle(startOfWeek(anchor)) : formatDate(anchor, "long");
 
   function closeDialog() {
     setDialog(null);
@@ -266,6 +266,14 @@ export function CalendarView({
       </>
     );
   }
+}
+
+/** "Dec 6 to 12, 2026", or "Dec 27, 2026 to Jan 2, 2027" across a year. Years everywhere, like Month and Day. */
+function weekTitle(start: string): string {
+  const end = addDays(start, 6);
+  const [y1, y2] = [start.slice(0, 4), end.slice(0, 4)];
+  if (y1 !== y2) return `${formatDate(start)}, ${y1} to ${formatDate(end)}, ${y2}`;
+  return start.slice(0, 7) === end.slice(0, 7) ? `${formatDate(start)} to ${end.slice(8).replace(/^0/, "")}, ${y1}` : `${formatDate(start)} to ${formatDate(end)}, ${y1}`;
 }
 
 /** Same size in every view: icon only on a phone, a fixed width from small screens up. */
