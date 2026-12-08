@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Plus, Settings2 } from "lucide-react";
+import { Bot, Settings2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { setAgendaStatusAction, updateAgendaItemAction } from "@/app/actions";
@@ -29,8 +29,6 @@ const HOUR = 56;
 const PX = HOUR / 60;
 const STEP = 15;
 const LAST = DAY_MINUTES - 1;
-/** Height of the page header plus the robot headers, which both stay on screen while the day scrolls. */
-const STICKY = 48 + 36;
 
 type Times = { startTime: string; endTime: string };
 type Drag = { kind: "create" | "move" | "resize"; id?: string; moved: boolean } & Times;
@@ -40,28 +38,38 @@ type Drag = { kind: "create" | "move" | "resize"; id?: string; moved: boolean } 
  * when each is booked. Executives and up drag on empty time to add an entry, drag an entry to move it, drag
  * its bottom edge to change its length, and press Alt+Up or Alt+Down to nudge it by 15 minutes.
  */
+export type EntryDialogState = { entry: AgendaItem | null; draft: EntryDraft } | null;
+
+/** A new entry's default hour: the next whole hour today, or 3 PM, after school, on other days. */
+export function newEntryDraft(date: string, today: string): EntryDraft {
+  const start = Math.min(date === today ? Math.ceil(minutesNow() / 60) * 60 : 15 * 60, 22 * 60);
+  return { date, startTime: fromMinutes(start), endTime: fromMinutes(start + 60) };
+}
+
 export function DayView({
   date,
-  day,
   items,
   resources,
   allDay,
   openEntryId,
+  dialog,
+  setDialog,
 }: {
   date: string;
-  day: AgendaDay | null;
   items: AgendaItem[];
   resources: Resource[];
   /** Ordinary calendar events and tasks due today, drawn above the timeline. */
   allDay: ReactNode;
   openEntryId: string | null;
+  /** Kept by the calendar, so its toolbar's Add entry button can open it. */
+  dialog: EntryDialogState;
+  setDialog: (d: EntryDialogState) => void;
 }) {
   const ws = useWorkspace();
   const canEdit = useCan("agenda:write");
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const [dialog, setDialog] = useState<{ entry: AgendaItem | null; draft: EntryDraft } | null>(null);
   const [robotsOpen, setRobotsOpen] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Times>>({});
@@ -93,12 +101,6 @@ export function DayView({
 
   const linked = openEntryId ? items.find((i) => i.id === openEntryId) : undefined;
   const open = dialog ?? (linked ? { entry: linked, draft: { date, startTime: linked.startTime, endTime: linked.endTime } } : null);
-
-  function addEntry() {
-    // The next whole hour today, or 3 PM, after school, on other days.
-    const start = Math.min(now === null ? 15 * 60 : Math.ceil(now / 60) * 60, 22 * 60);
-    setDialog({ entry: null, draft: { date, startTime: fromMinutes(start), endTime: fromMinutes(start + 60) } });
-  }
 
   function closeDialog() {
     setDialog(null);
@@ -186,9 +188,13 @@ export function DayView({
   // Open an hour before the first entry, or before now on an empty today, or at 8 AM.
   const first = items.length ? Math.min(...items.map((i) => toMinutes(i.startTime))) : date === ws.today ? minutesNow() : 9 * 60;
   useEffect(() => {
-    // The page itself scrolls; leave room for the sticky page header and robot headers.
+    // The page itself scrolls; leave room for what stays on screen: the page header and calendar toolbar, and
+    // from md up the robot headers.
     const top = column.current?.getBoundingClientRect().top;
-    if (top !== undefined) window.scrollTo({ top: Math.max(0, top + window.scrollY - STICKY + (first - 60) * PX) });
+    const toolbar = document.querySelector("[data-calendar-toolbar]")?.getBoundingClientRect().bottom ?? 0;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const sticky = toolbar + (window.matchMedia("(min-width: 768px)").matches ? 2.25 * rem : 0);
+    if (top !== undefined) window.scrollTo({ top: Math.max(0, top + window.scrollY - sticky + (first - 60) * PX) });
     // Only when the day opens; later edits should not move the page under someone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -199,7 +205,6 @@ export function DayView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <DayBar date={date} day={day} count={items.length} onAdd={addEntry} />
       {allDay}
 
       <div className="overflow-x-clip">
@@ -209,13 +214,13 @@ export function DayView({
           style={{ "--day-cols": `52px minmax(240px, 1fr) ${lanes.length ? `repeat(${lanes.length}, minmax(96px, 128px))` : ""} ${canEdit ? "auto" : ""}` } as CSSProperties}
         >
           {/* Lane headers */}
-          <div className="sticky top-12 z-10 border-b border-line bg-surface" />
-          <div className="sticky top-12 z-10 flex h-9 items-center border-b border-line bg-surface px-2 text-2xs font-medium tracking-wide text-fg-3 uppercase">Agenda</div>
+          <div className="z-10 md:sticky md:top-[5.75rem] border-b border-line bg-surface" />
+          <div className="z-10 md:sticky md:top-[5.75rem] flex h-9 items-center border-b border-line bg-surface px-2 text-2xs font-medium tracking-wide text-fg-3 uppercase">Agenda</div>
           {lanes.map((r) => (
             <LaneHeader key={r.id} resource={r} items={shown} now={now} />
           ))}
           {canEdit && (
-            <div className="sticky top-12 z-10 hidden h-9 items-center border-b border-l border-line bg-surface px-1 md:flex">
+            <div className="z-10 md:sticky md:top-[5.75rem] hidden h-9 items-center border-b border-l border-line bg-surface px-1 md:flex">
               <Button size="sm" variant="ghost" onClick={() => setRobotsOpen(true)} aria-label="Manage robots" title="Manage robots">
                 {lanes.length ? <Settings2 /> : <Bot />}
                 {!lanes.length && "Add robots"}
@@ -347,7 +352,7 @@ export function DayView({
           {canEdit && <div className="hidden border-l border-line md:block" />}
         </div>
 
-        <PhoneRobots lanes={lanes} items={shown} onOpen={(i) => setDialog({ entry: i, draft: i })} />
+        <PhoneRobots lanes={lanes} items={shown} onOpen={(i) => setDialog({ entry: i, draft: i })} onManage={canEdit ? () => setRobotsOpen(true) : undefined} />
       </div>
 
       {open && <AgendaEntryDialog entry={open.entry} draft={open.draft} dayItems={items} resources={resources} onClose={closeDialog} />}
@@ -356,13 +361,12 @@ export function DayView({
   );
 }
 
-/** Executives and up: whether the day is published, and the buttons to publish it and add to it. */
-function DayBar({ date, day, count, onAdd }: { date: string; day: AgendaDay | null; count: number; onAdd: () => void }) {
+/** Executives and up, in the calendar toolbar: whether the day is published, and the button to change it. */
+export function AgendaStatus({ date, day, count }: { date: string; day: AgendaDay | null; count: number }) {
   const canEdit = useCan("agenda:write");
   const toast = useToast();
   const [pending, start] = useTransition();
-  if (!canEdit) return null;
-  const empty = count === 0 && day?.status !== "published";
+  if (!canEdit || (count === 0 && day?.status !== "published")) return null;
   const published = day?.status === "published";
   const set = (status: "draft" | "published") =>
     start(async () => {
@@ -371,26 +375,14 @@ function DayBar({ date, day, count, onAdd }: { date: string; day: AgendaDay | nu
       toast(status === "published" ? "Agenda published" : "Agenda returned to draft");
     });
   return (
-    <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-sm md:px-5">
-      {empty ? (
-        <span className="truncate text-fg-3">No agenda for this day yet.</span>
-      ) : (
-        <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", published ? "bg-accent-soft text-accent-text" : "bg-warning-soft text-warning")}>
-          {published ? "Published" : "Draft"}
-        </span>
-      )}
-      <span className="ml-auto flex gap-2">
-        {!empty && (
-          <Button size="sm" variant={published ? "ghost" : "secondary"} disabled={pending} onClick={() => set(published ? "draft" : "published")}>
-            {published ? "Unpublish" : "Publish"}
-          </Button>
-        )}
-        <Button size="sm" variant="primary" onClick={onAdd}>
-          <Plus />
-          Add entry
-        </Button>
+    <span className="flex items-center gap-1.5">
+      <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", published ? "bg-accent-soft text-accent-text" : "bg-warning-soft text-warning")}>
+        {published ? "Published" : "Draft"}
       </span>
-    </div>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => set(published ? "draft" : "published")}>
+        {published ? "Unpublish" : "Publish"}
+      </Button>
+    </span>
   );
 }
 
@@ -408,7 +400,7 @@ function LaneHeader({ resource, items, now }: { resource: Resource; items: Agend
         ? `Booked ${minutes % 60 ? (minutes / 60).toFixed(1) : minutes / 60} h`
         : "Free all day";
   return (
-    <div className="sticky top-12 z-10 hidden h-9 min-w-0 flex-col justify-center border-b border-l border-line bg-surface px-2 md:flex">
+    <div className="z-10 md:sticky md:top-[5.75rem] hidden h-9 min-w-0 flex-col justify-center border-b border-l border-line bg-surface px-2 md:flex">
       <span className="flex items-center gap-1 truncate text-xs font-medium">
         <Bot className="size-3.5 shrink-0 text-fg-3" />
         <span className={cn("truncate", resource.archived && "text-fg-3 line-through")}>{resource.name}</span>
@@ -419,11 +411,18 @@ function LaneHeader({ resource, items, now }: { resource: Resource; items: Agend
 }
 
 /** On a phone the lanes would be too narrow, so each robot's day is a short list under the timeline. */
-function PhoneRobots({ lanes, items, onOpen }: { lanes: Resource[]; items: AgendaItem[]; onOpen: (i: AgendaItem) => void }) {
-  if (!lanes.length) return null;
+function PhoneRobots({ lanes, items, onOpen, onManage }: { lanes: Resource[]; items: AgendaItem[]; onOpen: (i: AgendaItem) => void; onManage?: () => void }) {
+  if (!lanes.length && !onManage) return null;
   return (
     <section className="border-t border-line px-3 py-3 md:hidden" aria-label="Robot schedule">
-      <h3 className="mb-2 text-2xs font-medium tracking-wide text-fg-3 uppercase">Robots</h3>
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-2xs font-medium tracking-wide text-fg-3 uppercase">Robots</h3>
+        {onManage && (
+          <Button size="sm" variant="ghost" onClick={onManage}>
+            {lanes.length ? "Manage robots" : "Add robots"}
+          </Button>
+        )}
+      </div>
       <ul className="flex flex-col gap-2">
         {lanes.map((r) => {
           const { busy } = resourceDay(r.id, items);

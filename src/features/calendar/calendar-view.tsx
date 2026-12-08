@@ -13,7 +13,7 @@ import { formatTime } from "@/lib/agenda";
 import { calendarItems, type CalendarItem } from "@/lib/calendar";
 import { addDays, addMonths, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
 import { AGENDA_CATEGORY_COLORS, type AgendaDay, type AgendaItem, type Resource, type TeamEvent } from "@/lib/domain";
-import { DayView } from "./day-view";
+import { AgendaStatus, DayView, newEntryDraft, type EntryDialogState } from "./day-view";
 import { EventDialog } from "./event-dialog";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -40,6 +40,9 @@ export function CalendarView({
 }) {
   const ws = useWorkspace();
   const canEdit = useCan("event:write");
+  const canAgenda = useCan("agenda:write");
+  const [entryDialog, setEntryDialog] = useState<EntryDialogState>(null);
+  const day = agenda.days.find((d) => d.date === anchor) ?? null;
   const canCreateTask = useCan("task:create");
   const { newTask } = useTaskDialog();
   const [menu, setMenu] = useState<string | null>(null);
@@ -85,7 +88,13 @@ export function CalendarView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 md:px-5">
+      {/* The same toolbar in every view, so nothing moves when switching, and it stays under the page header while
+          the page scrolls. On a phone the title wraps to its own line. 2.75rem tall from md up; the Day view's robot
+          headers stick right below it (top 5.75rem). */}
+      <div
+        data-calendar-toolbar
+        className="sticky top-12 z-20 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-canvas px-3 py-2 md:h-11 md:flex-nowrap md:px-5"
+      >
         <div className="flex items-center">
           <Link href={href(prev)} className={buttonClass("ghost", "icon")} aria-label="Previous">
             <ChevronLeft />
@@ -97,9 +106,12 @@ export function CalendarView({
             <ChevronRight />
           </Link>
         </div>
-        <h2 className="text-sm font-semibold" aria-live="polite">
-          {title}
-        </h2>
+        <div className="order-last flex min-w-0 basis-full items-center gap-2 md:order-none md:basis-auto md:flex-1">
+          <h2 className="truncate text-sm font-semibold" aria-live="polite">
+            {title}
+          </h2>
+          {view === "day" && <AgendaStatus date={anchor} day={day} count={agendaByDay.get(anchor)?.length ?? 0} />}
+        </div>
         <div className="ml-auto flex items-center gap-2">
           <div role="group" aria-label="View" className="flex rounded-md border border-line-strong p-0.5">
             {(["month", "week", "day"] as const).map((v) => (
@@ -113,12 +125,9 @@ export function CalendarView({
               </Link>
             ))}
           </div>
-          {canEdit && view !== "day" && (
-            <Button size="sm" variant="primary" onClick={() => setDialog({ event: null, date: anchor })}>
-              <Plus />
-              <span className="hidden sm:inline">New event</span>
-            </Button>
-          )}
+          {view === "day"
+            ? canAgenda && <PrimaryButton label="Add entry" onClick={() => setEntryDialog({ entry: null, draft: newEntryDraft(anchor, ws.today) })} />
+            : canEdit && <PrimaryButton label="New event" onClick={() => setDialog({ event: null, date: anchor })} />}
         </div>
       </div>
 
@@ -126,10 +135,11 @@ export function CalendarView({
         <DayView
           key={anchor}
           date={anchor}
-          day={agenda.days.find((d) => d.date === anchor) ?? null}
           items={agendaByDay.get(anchor) ?? []}
           resources={resources}
           openEntryId={openEntryId}
+          dialog={entryDialog}
+          setDialog={setEntryDialog}
           allDay={<AllDay items={items.get(anchor) ?? []} onEvent={(e) => setDialog({ event: e, date: anchor })} />}
         />
       ) : (
@@ -256,6 +266,16 @@ export function CalendarView({
       </>
     );
   }
+}
+
+/** Same size in every view: icon only on a phone, a fixed width from small screens up. */
+function PrimaryButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="primary" className="justify-center sm:w-28" onClick={onClick} aria-label={label}>
+      <Plus />
+      <span className="hidden sm:inline">{label}</span>
+    </Button>
+  );
 }
 
 /** A day's agenda inside a month or week cell: a count in a month, the entries in a week. Opens the Day view. */

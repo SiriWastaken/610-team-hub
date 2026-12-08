@@ -24,7 +24,7 @@ async function addEntry(page: Page, title: string, start: string, end: string, r
 test("executive adds robots and builds a day's agenda without double-booking a robot", async ({ page }) => {
   await login(page, "exec");
   await page.goto(dayUrl);
-  await expect(page.getByText("No agenda for this day yet.")).toBeVisible();
+  await expect(page.getByText("Drag on the timeline to add an entry")).toBeVisible();
 
   await page.getByRole("button", { name: "Manage robots" }).click();
   const robots = page.getByRole("dialog", { name: "Robots" });
