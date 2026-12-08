@@ -125,11 +125,18 @@ export async function startDiscordBot(token: string): Promise<void> {
       type: 1, name, description,
       options: [{ type: 3, name: "subteam", description: "Defaults to this channel's subteam", autocomplete: true }],
     });
-    await client.application?.commands.create({
+    const command = {
       name: "tasks",
       description: "Team Hub tasks",
       options: [sub("board", "Open tasks, grouped by urgency"), sub("due", "Overdue and due today or tomorrow")],
-    } as never);
+    } as never;
+    // Per server, so it shows up at once (global commands can take up to an hour).
+    for (const guild of client.guilds.cache.values())
+      await guild.commands.create(command).then(
+        () => console.log(`[discord] /tasks ready in ${guild.name}`),
+        (e) => console.error(`[discord] could not add /tasks in ${guild.name} (re-invite the bot with the applications.commands scope):`, e.message),
+      );
+    if (client.guilds.cache.size === 0) console.error("[discord] the bot is not in any server");
     watchTasks();
     watchMentions();
     const tick = () => digest().catch((e) => console.error("[discord] digest:", e));
