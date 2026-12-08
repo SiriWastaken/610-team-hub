@@ -114,7 +114,7 @@ export function CalendarView({
         </div>
         <div className="ml-auto flex items-center gap-2">
           <div role="group" aria-label="View" className="flex rounded-md border border-line-strong p-0.5">
-            {(["month", "week", "day"] as const).map((v) => (
+            {(["day", "week", "month"] as const).map((v) => (
               <Link
                 key={v}
                 href={href(anchor, v)}
