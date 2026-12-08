@@ -87,7 +87,7 @@ Team Hub needs only the token. It does not use the scouting bot's interactions e
 
 ### The bot
 
-With `DISCORD_BOT_TOKEN` set, the server connects the bot to Discord's gateway when it starts (`src/server/discord-bot.ts`, started from `src/instrumentation.ts`), so `npm run dev` brings it up and stopping the server takes it down. A production server must set `DISCORD_BOT=on`, and cannot be serverless.
+With `DISCORD_BOT_TOKEN` set, the server connects the bot to Discord's gateway when it starts (`src/server/discord-bot.ts`, started from `src/instrumentation.ts`), so `npm run dev` and `npm start` bring it up and stopping the server takes it down. It needs a long-running server, so it does not start on Vercel; `DISCORD_BOT=off` disables it anywhere. Never run two servers with the same token against the same Firestore, or each post is sent twice.
 
 - `/tasks board [subteam]`: the open-task summary. `/tasks due [subteam]`: overdue and due today or tomorrow. The subteam defaults to the one whose channel you are in. Read-only: Discord accounts are not linked to Team Hub accounts, so there is no role to check.
 - Posts to each subteam's channel: a new assignee on a card, an @mention on a card (journal mentions are never posted), and at 8 AM Toronto time a due-soon list (once a day; the date is kept in `settings/discordBot`).
