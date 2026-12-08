@@ -20,7 +20,6 @@ import {
   resourceDay,
   snap,
   toMinutes,
-  visibleHours,
 } from "@/lib/agenda";
 import { AGENDA_CATEGORY_COLORS, AGENDA_CATEGORY_LABELS, type AgendaDay, type AgendaItem, type Resource } from "@/lib/domain";
 import { AgendaEntryDialog, type EntryDraft } from "./agenda-entry-dialog";
@@ -30,6 +29,8 @@ const HOUR = 56;
 const PX = HOUR / 60;
 const STEP = 15;
 const LAST = DAY_MINUTES - 1;
+/** Height of the page header plus the robot headers, which both stay on screen while the day scrolls. */
+const STICKY = 48 + 36;
 
 type Times = { startTime: string; endTime: string };
 type Drag = { kind: "create" | "move" | "resize"; id?: string; moved: boolean } & Times;
@@ -65,7 +66,6 @@ export function DayView({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Times>>({});
   const column = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const now = useNow(date === ws.today);
 
   // Fresh data from the server replaces any position kept from a drag.
@@ -83,7 +83,8 @@ export function DayView({
       }),
     [items, drag, overrides],
   );
-  const [from, to] = visibleHours(shown, 8, 22);
+  // The whole day, midnight to midnight; it scrolls, and opens near the first entry.
+  const [from, to] = [0, 24];
   const top = (time: string) => (toMinutes(time) - from * 60) * PX;
   const height = (t: Times) => Math.max(12, (toMinutes(t.endTime) - toMinutes(t.startTime)) * PX - 2);
   const clashes = useMemo(() => allConflicts(shown), [shown]);
@@ -182,10 +183,12 @@ export function DayView({
     if (s >= 0 && en <= LAST) void save(item, { startTime: fromMinutes(s), endTime: fromMinutes(en) });
   }
 
-  // Open scrolled to the first entry, an hour early, so an evening agenda is not below the fold.
-  const first = items.length ? Math.min(...items.map((i) => toMinutes(i.startTime))) : null;
+  // Open an hour before the first entry, or before now on an empty today, or at 8 AM.
+  const first = items.length ? Math.min(...items.map((i) => toMinutes(i.startTime))) : date === ws.today ? minutesNow() : 9 * 60;
   useEffect(() => {
-    if (first !== null && scroller.current) scroller.current.scrollTop = Math.max(0, (first - 60 - from * 60) * PX);
+    // The page itself scrolls; leave room for the sticky page header and robot headers.
+    const top = column.current?.getBoundingClientRect().top;
+    if (top !== undefined) window.scrollTo({ top: Math.max(0, top + window.scrollY - STICKY + (first - 60) * PX) });
     // Only when the day opens; later edits should not move the page under someone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -199,20 +202,20 @@ export function DayView({
       <DayBar date={date} day={day} count={items.length} onAdd={addEntry} />
       {allDay}
 
-      <div ref={scroller} className="scroll-quiet min-h-0 flex-1 overflow-auto">
+      <div className="overflow-x-clip">
         <div
           // Phones get the gutter and the agenda only; robot lanes become a list below.
           className="grid min-w-full grid-cols-[44px_minmax(0,1fr)] md:[grid-template-columns:var(--day-cols)]"
           style={{ "--day-cols": `52px minmax(240px, 1fr) ${lanes.length ? `repeat(${lanes.length}, minmax(96px, 128px))` : ""} ${canEdit ? "auto" : ""}` } as CSSProperties}
         >
           {/* Lane headers */}
-          <div className="sticky top-0 z-10 border-b border-line bg-surface" />
-          <div className="sticky top-0 z-10 flex h-9 items-center border-b border-line bg-surface px-2 text-2xs font-medium tracking-wide text-fg-3 uppercase">Agenda</div>
+          <div className="sticky top-12 z-10 border-b border-line bg-surface" />
+          <div className="sticky top-12 z-10 flex h-9 items-center border-b border-line bg-surface px-2 text-2xs font-medium tracking-wide text-fg-3 uppercase">Agenda</div>
           {lanes.map((r) => (
             <LaneHeader key={r.id} resource={r} items={shown} now={now} />
           ))}
           {canEdit && (
-            <div className="sticky top-0 z-10 hidden h-9 items-center border-b border-l border-line bg-surface px-1 md:flex">
+            <div className="sticky top-12 z-10 hidden h-9 items-center border-b border-l border-line bg-surface px-1 md:flex">
               <Button size="sm" variant="ghost" onClick={() => setRobotsOpen(true)} aria-label="Manage robots" title="Manage robots">
                 {lanes.length ? <Settings2 /> : <Bot />}
                 {!lanes.length && "Add robots"}
@@ -405,7 +408,7 @@ function LaneHeader({ resource, items, now }: { resource: Resource; items: Agend
         ? `Booked ${minutes % 60 ? (minutes / 60).toFixed(1) : minutes / 60} h`
         : "Free all day";
   return (
-    <div className="sticky top-0 z-10 hidden h-9 min-w-0 flex-col justify-center border-b border-l border-line bg-surface px-2 md:flex">
+    <div className="sticky top-12 z-10 hidden h-9 min-w-0 flex-col justify-center border-b border-l border-line bg-surface px-2 md:flex">
       <span className="flex items-center gap-1 truncate text-xs font-medium">
         <Bot className="size-3.5 shrink-0 text-fg-3" />
         <span className={cn("truncate", resource.archived && "text-fg-3 line-through")}>{resource.name}</span>

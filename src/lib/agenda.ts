@@ -115,17 +115,6 @@ export function layoutDay<T extends Slot & { title: string }>(items: T[]): Place
   return out;
 }
 
-/** Whole hours to draw: 8 AM to 6 PM, widened to fit every entry. */
-export function visibleHours(items: Slot[], from = 8, to = 18): [number, number] {
-  let a = from;
-  let b = to;
-  for (const i of items) {
-    a = Math.min(a, Math.floor(toMinutes(i.startTime) / 60));
-    b = Math.max(b, Math.ceil(toMinutes(i.endTime) / 60));
-  }
-  return [a, Math.min(24, b)];
-}
-
 /** One resource's day: its bookings in order, and the free gaps between `from` and `to` hours. */
 export function resourceDay<T extends Booking & { title: string }>(resourceId: string, items: T[], from = 0, to = 24) {
   const busy = sortAgenda(items.filter((i) => i.resourceIds.includes(resourceId)));

@@ -57,17 +57,22 @@ test("dragging on empty time starts an entry at that time, and dragging an entry
   await login(page, "exec");
   await page.goto(dayUrl);
   const entry = page.getByRole("button", { name: "Drive practice, 3 to 5 PM" });
+  // The day opens scrolled to an hour before its first entry.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const box = (await entry.boundingBox())!;
   const hour = 56;
-  // Empty time at 10 to 11 AM: five hours above the 3 PM entry, in the left edge of the column.
+  // The whole day is there, midnight to midnight.
+  await expect(page.getByText("12 AM", { exact: true })).toBeAttached();
+  await expect(page.getByText("11 PM", { exact: true })).toBeAttached();
+  // Empty time at 6 to 7 PM: three hours below the 3 PM entry, in the left edge of the column.
   const x = box.x + 6;
-  await page.mouse.move(x, box.y - 5 * hour + 2);
+  await page.mouse.move(x, box.y + 3 * hour + 2);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(x, box.y - 5 * hour + 2 + (hour * i) / 8);
+  for (let i = 1; i <= 8; i++) await page.mouse.move(x, box.y + 3 * hour + 2 + (hour * i) / 8);
   await page.mouse.up();
   const dialog = page.getByRole("dialog", { name: "New agenda entry" });
-  await expect(dialog.getByLabel("Starts")).toHaveValue("10:00");
-  await expect(dialog.getByLabel("Ends")).toHaveValue("11:00");
+  await expect(dialog.getByLabel("Starts")).toHaveValue("18:00");
+  await expect(dialog.getByLabel("Ends")).toHaveValue("19:00");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // Drag Drive practice down an hour: 4 to 6 PM, still on Alpha, which is free then.
@@ -92,6 +97,7 @@ test("members see a day only once it is published, and can open entries", async 
   const exec = await browser.newPage();
   await login(exec, "exec");
   await exec.goto(dayUrl);
+  await expect.poll(() => exec.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await exec.getByRole("button", { name: "Publish" }).click();
   await expect(exec.getByText("Published", { exact: true })).toBeVisible();
 

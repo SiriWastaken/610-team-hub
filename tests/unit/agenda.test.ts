@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allConflicts, findConflicts, formatRange, formatTime, fromMinutes, layoutDay, minutesNow, resourceDay, snap, toMinutes, visibleHours, type Booking } from "@/lib/agenda";
+import { allConflicts, findConflicts, formatRange, formatTime, fromMinutes, layoutDay, minutesNow, resourceDay, snap, toMinutes, type Booking } from "@/lib/agenda";
 import { can } from "@/lib/permissions";
 import { agendaItemInput, parse, revInput, ValidationError } from "@/lib/validation";
 
@@ -81,10 +81,6 @@ describe("day layout", () => {
   it("puts overlapping entries side by side and the rest full width", () => {
     const placed = layoutDay([b("a", "09:00", "11:00"), b("b", "10:00", "12:00"), b("c", "11:00", "12:30"), b("d", "13:00", "14:00")]);
     expect(placed.map((p) => `${p.item.id}${p.col}/${p.cols}`)).toEqual(["a0/2", "b1/2", "c0/2", "d0/1"]);
-  });
-  it("widens the visible hours to fit early and late entries", () => {
-    expect(visibleHours([])).toEqual([8, 18]);
-    expect(visibleHours([b("a", "06:30", "07:00"), b("b", "20:00", "21:15")])).toEqual([6, 22]);
   });
   it("lists each robot's bookings and free time", () => {
     const items: (Booking & { title: string })[] = [b("x", "13:00", "15:00", ["alpha"]), b("y", "09:00", "10:00", ["alpha"]), b("z", "09:00", "18:00", ["beta"])];
