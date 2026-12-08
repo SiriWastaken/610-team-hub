@@ -11,4 +11,3 @@ export async function register() {
     void startDiscordBot(token);
   }
 }
-}
