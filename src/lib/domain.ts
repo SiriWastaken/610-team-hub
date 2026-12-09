@@ -179,6 +179,8 @@ export interface TaskComment {
   authorId: string;
   body: string;
   createdAt: number;
+  /** Set when the author changed the text after posting. */
+  edited?: boolean;
 }
 
 export interface TeamEvent {

@@ -179,6 +179,7 @@ export async function listComments(_actor: Actor, taskId: string): Promise<TaskC
     authorId: String(d.get("authorId") ?? ""),
     body: String(d.get("body") ?? ""),
     createdAt: d.get("createdAt")?.toMillis?.() ?? 0,
+    edited: d.get("editedAt") != null,
   }));
 }
 
@@ -197,6 +198,16 @@ export async function addComment(actor: Actor, taskId: string, raw: unknown): Pr
     tx.update(task, { commentCount: FieldValue.increment(1) });
   });
   discordMentioned(actor, taskId, mentioned);
+}
+
+/** Only the author edits their own comment; mentors can delete but not rewrite. */
+export async function editComment(actor: Actor, taskId: string, commentId: string, raw: unknown): Promise<void> {
+  const { body } = parse(commentInput, raw);
+  const ref = comments(taskId).doc(commentId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new NotFoundError("Comment");
+  if (snap.get("authorId") !== actor.uid) throw new ForbiddenError("You can only edit your own comments.");
+  await ref.update({ body, editedAt: now() });
 }
 
 export async function deleteComment(actor: Actor, taskId: string, commentId: string): Promise<void> {

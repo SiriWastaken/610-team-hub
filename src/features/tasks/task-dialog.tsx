@@ -16,6 +16,7 @@ import {
   addCommentAction,
   createTaskAction,
   deleteCommentAction,
+  editCommentAction,
   deleteTaskAction,
   joinTaskAction,
   listCommentsAction,
@@ -956,6 +957,7 @@ function Comments({ task }: { task: Task }) {
   const canModerate = useCan("comment:moderate");
   const [comments, setComments] = useState<TaskComment[] | null>(null);
   const [body, setBody] = useState("");
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
   // commentCount rides on the task document, so a new comment from anyone refetches here.
@@ -968,6 +970,19 @@ function Comments({ task }: { task: Task }) {
       live = false;
     };
   }, [task.id, task.commentCount]);
+
+  const saveEdit = () => {
+    if (!editing) return;
+    const { id, body: text } = editing;
+    if (!text.trim()) return;
+    setEditing(null);
+    startTransition(async () => {
+      const r = await editCommentAction(task.id, id, text);
+      if (!r.ok) return toast(r.error, "error");
+      const fresh = await listCommentsAction(task.id);
+      if (fresh.ok) setComments(fresh.data);
+    });
+  };
 
   const post = () => {
     const text = body.trim();
@@ -1018,10 +1033,30 @@ function Comments({ task }: { task: Task }) {
                   <p className="text-xs text-fg-3">
                     <span className="font-medium text-fg">{author?.displayName ?? "Former member"}</span> {formatTimestamp(c.createdAt)}
                   </p>
-                  <p className="mt-1 rounded-md bg-hover px-3 py-2 text-sm">
-                    <MentionText text={c.body} />
-                  </p>
-                  {(mine || canModerate) && (
+                  {editing?.id === c.id ? (
+                    <div className="mt-1 flex flex-col gap-2">
+                      <MentionInput label="Edit comment" value={editing.body} className="min-h-9" onChange={(v) => setEditing({ id: c.id, body: v })} onSubmit={saveEdit} enterSubmits />
+                      <div className="flex gap-1.5">
+                        <Button variant="primary" size="sm" disabled={pending || !editing.body.trim()} onClick={saveEdit}>
+                          Save
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 rounded-md bg-hover px-3 py-2 text-sm">
+                      <MentionText text={c.body} />
+                      {c.edited && <span className="ml-1 text-xs text-fg-3">(edited)</span>}
+                    </p>
+                  )}
+                  {mine && editing?.id !== c.id && (
+                    <button type="button" onClick={() => setEditing({ id: c.id, body: c.body })} className="mt-1 mr-3 text-xs text-fg-3 hover:text-fg hover:underline">
+                      Edit
+                    </button>
+                  )}
+                  {(mine || canModerate) && editing?.id !== c.id && (
                     <button
                       type="button"
                       onClick={() =>

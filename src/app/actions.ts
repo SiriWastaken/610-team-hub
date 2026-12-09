@@ -21,6 +21,7 @@ import {
   arrangeTasks,
   createTask,
   deleteComment,
+  editComment,
   deleteTask,
   joinTask,
   listComments,
@@ -44,6 +45,7 @@ export const deleteTaskAction = async (id: string) => runAction((a) => deleteTas
 /** Saves only the fields passed, for edit-in-place on the card. */
 export const listCommentsAction = async (taskId: string) => runAction((a) => listComments(a, taskId), { refresh: false });
 export const addCommentAction = async (taskId: string, body: string) => runAction((a) => addComment(a, taskId, { body }));
+export const editCommentAction = async (taskId: string, commentId: string, body: string) => runAction((a) => editComment(a, taskId, commentId, { body }));
 export const deleteCommentAction = async (taskId: string, commentId: string) => runAction((a) => deleteComment(a, taskId, commentId));
 export const addAttachmentAction = async (taskId: string, input: unknown) => runAction((a) => addAttachment(a, taskId, input));
 export const updateChecklistAction = async (taskId: string, op: unknown) => runAction((a) => updateChecklist(a, taskId, op));

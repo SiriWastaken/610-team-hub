@@ -47,6 +47,15 @@ export const PRIORITY_TONE: Record<TaskPriority, string> = {
 
 export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
   const filled = BARS[priority];
+  // Urgent is not "more bars": a solid red square with an exclamation mark, so it never reads like High.
+  if (priority === "urgent")
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label={`${PRIORITY_LABELS[priority]} priority`} className={cn("shrink-0", PRIORITY_TONE[priority], className)}>
+        <rect x="1" y="1" width="12" height="12" rx="3" fill="currentColor" />
+        <path d="M7 3.8v3.9" stroke="var(--surface, #fff)" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="7" cy="10.1" r="0.95" fill="var(--surface, #fff)" />
+      </svg>
+    );
   return (
     <svg
       width="14"

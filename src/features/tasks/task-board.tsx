@@ -265,7 +265,7 @@ function Board({
             key={status}
             data-column={status}
             aria-label={STATUS_LABELS[status]}
-            className="flex max-h-full w-72 shrink-0 flex-col rounded-lg bg-sidebar xl:w-auto xl:min-w-60 xl:flex-1"
+            className="flex max-h-full w-72 shrink-0 flex-col rounded-lg border border-line bg-column xl:w-auto xl:min-w-60 xl:flex-1"
           >
             <h2 className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3 text-xs font-medium text-fg-2">
               <StatusIcon status={status} />
