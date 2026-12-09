@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -61,7 +61,40 @@ export function CalendarView({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [dialog, setDialog] = useState<{ event: TeamEvent | null; date: string } | null>(null);
+  const [dialog, setDialog] = useState<{ event: TeamEvent | null; date: string; endDate?: string } | null>(null);
+  // Dragging across days picks a range; letting go offers an event or a task over it.
+  const [range, setRange] = useState<{ from: string; to: string; done: boolean } | null>(null);
+  const [lo, hi] = range ? [range.from, range.to].sort() : ["", ""];
+  useEffect(() => {
+    if (!range?.done) return;
+    const close = (e: Event) => {
+      if (!(e.target as HTMLElement).closest?.("[data-range-menu]") || (e instanceof KeyboardEvent && e.key === "Escape")) setRange(null);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [range?.done]);
+  function startRange(e: ReactPointerEvent, date: string) {
+    if (e.button !== 0 || (!canEdit && !canCreateTask) || (e.target as HTMLElement).closest("a,button,[role=menu]")) return;
+    setMenu(null);
+    setRange({ from: date, to: date, done: false });
+    const move = (ev: PointerEvent) => {
+      const to = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-date]")?.dataset.date;
+      if (to) setRange((r) => (r && !r.done ? { ...r, to } : r));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener(
+      "pointerup",
+      () => {
+        window.removeEventListener("pointermove", move);
+        setRange((r) => (r && r.from !== r.to ? { ...r, done: true } : null));
+      },
+      { once: true },
+    );
+  }
   const items = useMemo(() => calendarItems(ws.tasks, events, days), [ws.tasks, events, days]);
   const agendaByDay = useMemo(() => {
     const map = new Map<string, AgendaItem[]>();
@@ -72,7 +105,7 @@ export function CalendarView({
 
   // A ?event= link (from Overview) opens that event until the dialog is closed.
   const linked = openEventId ? events.find((x) => x.id === openEventId) : undefined;
-  const shown = dialog ?? (linked ? { event: linked, date: linked.startDate } : null);
+  const shown: { event: TeamEvent | null; date: string; endDate?: string } | null = dialog ?? (linked ? { event: linked, date: linked.startDate } : null);
 
   const href = (date: string, v = view) => `/calendar?view=${v}&date=${date}`;
   const step = { month: 0, week: 7, day: 1 }[view];
@@ -155,7 +188,7 @@ export function CalendarView({
         </>
       )}
 
-      {shown && <EventDialog event={shown.event} defaultDate={shown.date} onClose={closeDialog} />}
+      {shown && <EventDialog event={shown.event} defaultDate={shown.date} defaultEndDate={shown.endDate} onClose={closeDialog} />}
     </div>
   );
 
@@ -175,7 +208,7 @@ export function CalendarView({
           ))}
         </div>
 
-        <div className={cn("hidden flex-1 grid-cols-7 md:grid", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
+        <div className={cn("hidden flex-1 grid-cols-7 md:grid", range && !range.done && "cursor-grabbing select-none", view === "month" ? "auto-rows-[minmax(96px,1fr)]" : "auto-rows-[minmax(360px,1fr)]")}>
           {days.map((d) => {
             const list = items.get(d) ?? [];
             const outside = view === "month" && d.slice(0, 7) !== month;
@@ -184,7 +217,12 @@ export function CalendarView({
               <div
                 key={d}
                 data-date={d}
-                className={cn("group relative min-w-0 border-r border-b border-line p-1 [&:nth-child(7n)]:border-r-0", outside && "bg-sidebar/60")}
+                onPointerDown={(e) => startRange(e, d)}
+                className={cn(
+                  "group relative min-w-0 border-r border-b border-line p-1 [&:nth-child(7n)]:border-r-0",
+                  outside && "bg-sidebar/60",
+                  range && d >= lo && d <= hi && "bg-accent-soft",
+                )}
               >
                 <div className="flex items-center justify-between px-1">
                   {view === "month" && (
@@ -214,6 +252,39 @@ export function CalendarView({
                     </button>
                   )}
                 </div>
+                {range?.done && d === hi && (
+                  <div role="menu" data-range-menu className="absolute top-7 right-1 z-20 flex w-44 flex-col rounded-lg border border-line bg-surface p-1 shadow-pop">
+                    <p className="px-2 py-1 text-xs text-fg-3">
+                      {formatDate(lo)} to {formatDate(hi)}
+                    </p>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setRange(null);
+                          setDialog({ event: null, date: lo, endDate: hi });
+                        }}
+                        className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                      >
+                        Event over these days
+                      </button>
+                    )}
+                    {canCreateTask && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setRange(null);
+                          newTask({ startDate: lo, dueDate: hi });
+                        }}
+                        className="flex h-8 items-center rounded-md px-2 text-left text-sm hover:bg-hover"
+                      >
+                        Task over these days
+                      </button>
+                    )}
+                  </div>
+                )}
                 {menu === d && (
                   <div role="menu" className="absolute top-7 right-1 z-20 flex w-36 flex-col rounded-lg border border-line bg-surface p-1 shadow-pop">
                     {canEdit && (

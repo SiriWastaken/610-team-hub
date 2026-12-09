@@ -54,6 +54,7 @@ import {
 export type TaskDefaults = {
   subteamId?: string;
   projectId?: string;
+  startDate?: string;
   dueDate?: string;
   status?: TaskStatus;
   title?: string;

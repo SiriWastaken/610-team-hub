@@ -12,14 +12,14 @@ import { useToast } from "@/components/ui/toast";
 import { formatDate } from "@/lib/dates";
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type EventType, type TeamEvent } from "@/lib/domain";
 
-export function EventDialog({ event, defaultDate, onClose }: { event: TeamEvent | null; defaultDate: string; onClose: () => void }) {
+export function EventDialog({ event, defaultDate, defaultEndDate, onClose }: { event: TeamEvent | null; defaultDate: string; defaultEndDate?: string; onClose: () => void }) {
   const canEdit = useCan("event:write");
   if (!canEdit && event) return <EventDetails event={event} onClose={onClose} />;
   if (!canEdit) return null;
-  return <EventForm event={event} defaultDate={defaultDate} onClose={onClose} />;
+  return <EventForm event={event} defaultDate={defaultDate} defaultEndDate={defaultEndDate} onClose={onClose} />;
 }
 
-function EventForm({ event, defaultDate, onClose }: { event: TeamEvent | null; defaultDate: string; onClose: () => void }) {
+function EventForm({ event, defaultDate, defaultEndDate, onClose }: { event: TeamEvent | null; defaultDate: string; defaultEndDate?: string; onClose: () => void }) {
   const ws = useWorkspace();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -30,7 +30,7 @@ function EventForm({ event, defaultDate, onClose }: { event: TeamEvent | null; d
     description: event?.description ?? "",
     type: event?.type ?? ("meeting" as EventType),
     startDate: event?.startDate ?? defaultDate,
-    endDate: event?.endDate ?? defaultDate,
+    endDate: event?.endDate ?? defaultEndDate ?? defaultDate,
     startTime: event?.startTime ?? "",
     location: event?.location ?? "",
     subteamId: event?.subteamId ?? "",
