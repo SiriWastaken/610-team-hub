@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import type { Actor } from "@/lib/domain";
-import { issueConvertInput, issueFixInput, issueInput, issueMediaInput, type Issue } from "@/lib/issues";
+import { issueConvertInput, issueFixInput, issueInput, issueMediaInput, issueNoteInput, type Issue } from "@/lib/issues";
 import { can, ForbiddenError } from "@/lib/permissions";
 import { idInput, parse } from "@/lib/validation";
 import { col } from "../collections";
@@ -15,7 +15,9 @@ function toIssue(s: DocumentSnapshot<DocumentData>): Issue {
     id: s.id,
     text: str(d.text),
     robotId: str(d.robotId) || null,
+    competition: d.competition === true,
     match: str(d.match),
+    description: str(d.description),
     fixed: d.fixed === true,
     fix: str(d.fix),
     media: Array.isArray(d.media)
@@ -35,7 +37,7 @@ export async function listIssues(_actor: Actor): Promise<Issue[]> {
 /** Anyone on the team can log an issue: it must take seconds. */
 export async function logIssue(actor: Actor, raw: unknown): Promise<void> {
   const input = parse(issueInput, raw);
-  await col("issues").add({ ...input, fixed: false, fix: "", media: [], taskId: null, createdBy: actor.uid, createdAt: now() });
+  await col("issues").add({ ...input, match: input.competition ? input.match : "", fixed: false, fix: "", media: [], taskId: null, createdBy: actor.uid, createdAt: now() });
 }
 
 export async function setIssueFixed(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
@@ -44,6 +46,13 @@ export async function setIssueFixed(_actor: Actor, issueId: string, raw: unknown
   if (!(await ref.get()).exists) throw new NotFoundError("Issue");
   // Reopening keeps the note, so a fix that did not hold is still on record.
   await ref.update(fixed ? { fixed, fix } : { fixed });
+}
+
+export async function setIssueNote(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
+  const { description } = parse(issueNoteInput, raw);
+  const ref = col("issues").doc(parse(idInput, issueId));
+  if (!(await ref.get()).exists) throw new NotFoundError("Issue");
+  await ref.update({ description });
 }
 
 export async function addIssueMedia(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
@@ -81,7 +90,7 @@ export async function convertIssueToTask(actor: Actor, raw: unknown): Promise<st
   const context = [robot, issue.match].filter(Boolean).join(", ");
   const task = await createTask(actor, {
     title: issue.text.slice(0, 200),
-    description: `Robot issue${context ? ` (${context})` : ""}: ${issue.text}`,
+    description: `Robot issue${context ? ` (${context})` : ""}: ${issue.text}${issue.description ? `\n\n${issue.description}` : ""}`,
     subteamId,
   });
   await ref.update({ taskId: task.id });

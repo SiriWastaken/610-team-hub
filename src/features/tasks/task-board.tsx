@@ -197,13 +197,16 @@ function Board({
 
   const [menu, setMenu] = useState<CardMenuTarget | null>(null);
   const endOf = (status: TaskStatus) => orderBetween(columns[TASK_STATUSES.indexOf(status)].at(-1)?.order, undefined);
-  const openMenu = (task: Task, anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null) => {
+  const openMenu = (task: Task, anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null, held = false) => {
     const column = columns[TASK_STATUSES.indexOf(task.status)];
     const next = column[column.findIndex((t) => t.id === task.id) + 1];
     flushSync(() => setMenu({ task, anchor, returnFocus, orderAfter: orderBetween(task.order, next?.order) }));
     const el = document.getElementById(CARD_MENU_ID);
     if (el?.matches(":popover-open")) el.hidePopover();
-    el?.showPopover();
+    // On a Mac the menu event fires on mouse-down. A popover opened then is dismissed by the mouse-up that
+    // follows, so wait for the button to be released.
+    if (held) window.addEventListener("pointerup", () => setTimeout(() => el?.showPopover()), { once: true, capture: true });
+    else el?.showPopover();
   };
 
   return (
@@ -249,7 +252,7 @@ function Board({
               onInsertAbove={canCreate && !drag && composerIndex !== at ? () => setComposer({ status, after: afterIndex(at) }) : undefined}
               onToggleDone={() => onToggleDone(t)}
               onPointerDown={(e) => onPointerDown(e, t.id)}
-              onMenu={drag ? undefined : (anchor, returnFocus) => openMenu(t, anchor, returnFocus)}
+              onMenu={drag ? undefined : (anchor, returnFocus, held) => openMenu(t, anchor, returnFocus, held)}
             />,
           );
           if (!isDragged) i++;
@@ -303,7 +306,7 @@ function Board({
   );
 }
 
-/** Hit area just above a card: hovering shows where a new card would go, clicking opens the composer there. */
+/** Hit area just above a card: a deliberate hover (about 0.7s) shows where a new card would go, clicking opens the composer there. */
 function InsertAbove({ onClick }: { onClick: () => void }) {
   return (
     <button
@@ -312,7 +315,7 @@ function InsertAbove({ onClick }: { onClick: () => void }) {
       aria-hidden
       data-no-drag
       onClick={onClick}
-      className="group/gap absolute inset-x-0 -top-2 z-10 flex h-2.5 cursor-pointer items-center opacity-0 transition-opacity delay-200 hover:opacity-100"
+      className="group/gap absolute inset-x-3 -top-1 z-10 flex h-2 cursor-pointer items-center opacity-0 transition-opacity delay-700 hover:opacity-100"
     >
       <span className="h-0.5 flex-1 rounded-full bg-accent" />
       <span className="ml-1 grid size-3.5 place-items-center rounded-full bg-accent text-accent-fg">
@@ -338,7 +341,7 @@ function Card({
   onToggleDone: () => void;
   onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
   /** Opens the card's menu at a point or under the card, then returns focus to the given element. */
-  onMenu?: (anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null) => void;
+  onMenu?: (anchor: CardMenuTarget["anchor"], returnFocus: HTMLElement | null, held?: boolean) => void;
 }) {
   const { openTask } = useTaskDialog();
   const done = task.status === "completed";
@@ -353,7 +356,7 @@ function Card({
         e.preventDefault();
         // On touch screens a long press drags the card instead.
         if ((e.nativeEvent as PointerEvent).pointerType === "touch") return;
-        onMenu(pointAt(e.clientX, e.clientY), e.currentTarget.querySelector<HTMLElement>("[data-open-card]"));
+        onMenu(pointAt(e.clientX, e.clientY), e.currentTarget.querySelector<HTMLElement>("[data-open-card]"), e.buttons !== 0);
       }}
       className={cn(
         "group/card relative shrink-0 rounded-md border border-line bg-surface shadow-[0_1px_1px_rgb(0_0_0/0.04)] select-none [-webkit-touch-callout:none] hover:border-line-strong",

@@ -2,11 +2,11 @@
 
 import { ArrowRight, Check, FileText, Link2, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
-import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueFixedAction } from "@/app/(app)/issues/actions";
+import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueFixedAction, setIssueNoteAction } from "@/app/(app)/issues/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { Input, Select } from "@/components/ui/field";
+import { Input, Select, Textarea } from "@/components/ui/field";
 import { SubteamDot } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/misc";
 import { Popover } from "@/components/ui/popover";
@@ -22,7 +22,10 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
   const toast = useToast();
   const [, start] = useTransition();
   const [text, setText] = useState("");
+  const [competition, setCompetition] = useState(false);
   const [match, setMatch] = useState("");
+  const [description, setDescription] = useState("");
+  const [details, setDetails] = useState(false);
   const [robotId, setRobotId] = useState(robots.find((r) => !r.archived)?.id ?? "");
   const [showFixed, setShowFixed] = useState(false);
 
@@ -36,7 +39,9 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
     const value = text.trim();
     if (!value) return;
     setText("");
-    run(() => logIssueAction({ text: value, robotId: robotId || null, match }));
+    setDescription("");
+    setDetails(false);
+    run(() => logIssueAction({ text: value, robotId: robotId || null, competition, match, description }));
   }
 
   const robotName = (id: string | null) => robots.find((r) => r.id === id)?.name;
@@ -71,10 +76,32 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
             ))}
           </Select>
         )}
-        <Input value={match} onChange={(e) => setMatch(e.target.value)} placeholder="Match" maxLength={30} aria-label="Match" className="w-24" />
         <Button type="submit" variant="primary" disabled={!text.trim()}>
           Log
         </Button>
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-1.5 text-xs text-fg-2">
+            <input type="checkbox" checked={competition} onChange={(e) => setCompetition(e.target.checked)} />
+            Competition
+          </label>
+          {competition && <Input value={match} onChange={(e) => setMatch(e.target.value)} placeholder="Match number" maxLength={30} aria-label="Match" className="w-36" />}
+          {!details && (
+            <button type="button" onClick={() => setDetails(true)} className="text-xs text-fg-3 hover:text-fg">
+              Add details
+            </button>
+          )}
+        </div>
+        {details && (
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Details (optional): what happened, what you tried"
+            maxLength={2000}
+            rows={3}
+            aria-label="Details"
+            className="w-full"
+          />
+        )}
       </form>
 
       <div className="flex items-center justify-between pt-5 pb-1.5">
@@ -111,7 +138,7 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
   const [link, setLink] = useState<string | null>(null);
   const author = ws.lookup.user(issue.createdBy)?.displayName;
   const canDelete = useCan("task:write") || issue.createdBy === ws.me.uid;
-  const meta = [robot, issue.match, author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
+  const meta = [robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
 
   const toggle = () => {
     if (issue.fixed) return run(() => setIssueFixedAction(issue.id, false));
@@ -204,6 +231,7 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
           </Button>
         </form>
       )}
+      <Note issue={issue} run={run} />
       {issue.fixed && issue.fix && (
         <p className="ml-7 text-sm text-fg-2">
           <span className="font-medium text-fg">Fix:</span> {issue.fix}
@@ -233,6 +261,7 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
               e.preventDefault();
               addLink();
             }}
+            onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setLink(null)}
             className="flex w-full max-w-md gap-2"
           >
             <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setLink(null)} placeholder="Paste a link to a photo or video" aria-label="Media link" />
@@ -241,6 +270,40 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
         )}
       </div>
     </li>
+  );
+}
+
+/** Optional details under an issue; click to write or change them, click away to save. */
+function Note({ issue, run }: { issue: Issue; run: Run }) {
+  const [text, setText] = useState<string | null>(null);
+  const save = () => {
+    const value = (text ?? "").trim();
+    setText(null);
+    if (value !== issue.description) run(() => setIssueNoteAction(issue.id, value));
+  };
+  if (text !== null)
+    return (
+      <Textarea
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Escape" && setText(null)}
+        placeholder="Details or notes"
+        maxLength={2000}
+        rows={3}
+        aria-label="Details"
+        className="ml-7 w-[calc(100%-1.75rem)]"
+      />
+    );
+  return issue.description ? (
+    <button type="button" onClick={() => setText(issue.description)} className="ml-7 text-left text-sm whitespace-pre-wrap text-fg-2 hover:text-fg" title="Edit details">
+      {issue.description}
+    </button>
+  ) : (
+    <button type="button" onClick={() => setText("")} className="ml-7 self-start text-xs text-fg-3 hover:text-fg">
+      Add details
+    </button>
   );
 }
 
