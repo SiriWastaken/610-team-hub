@@ -138,6 +138,7 @@ export const journalInput = z.object({
   visibleTo: z.enum(ROLES).default("member"),
 });
 export type JournalInput = z.infer<typeof journalInput>;
+export const journalBody = z.string().max(100_000);
 /** An autosave carries the version it started from, so the server can merge in anyone else's edits. */
 export const journalUpdate = journalInput.extend({ base: journalInput.optional() });
 

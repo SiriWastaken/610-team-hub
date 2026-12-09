@@ -1,11 +1,13 @@
 "use client";
 
 import { Markdown } from "@tiptap/markdown";
+import Collaboration from "@tiptap/extension-collaboration";
+import type * as Y from "yjs";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { ListPlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "@/components/shell/workspace";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import type { Role } from "@/lib/domain";
@@ -16,16 +18,18 @@ import { journalExtensions } from "./schema";
 /**
  * The journal page itself: one editor that formats Markdown as you type (# heading, - list, [] checklist,
  * **bold**). @ mentions people and tasks, or creates a task; selecting text offers "Make task".
+ * The text lives in a shared document (`doc`) that everyone editing sees change live. Ctrl/Cmd+Z undoes only
+ * your own changes; Ctrl/Cmd+Shift+Z (or Ctrl+Y) redoes them. `onMarkdown` gets the text after every change, yours or anyone's.
  */
 export function JournalBody({
-  value,
-  onChange,
+  doc,
+  onMarkdown,
   editable,
   visibleTo,
   autoFocus,
 }: {
-  value: string;
-  onChange: (md: string) => void;
+  doc: Y.Doc;
+  onMarkdown: (md: string) => void;
   editable: boolean;
   /** Only people who can read the entry are offered for mentions. */
   visibleTo: Role;
@@ -33,7 +37,6 @@ export function JournalBody({
 }) {
   const ws = useWorkspace();
   const { openTask, newTask } = useTaskDialog();
-  const emitted = useRef(value);
   // The suggestion plugin is created once; it reads current data from this object.
   const [live] = useState<MentionLive>(() => ({ ws, audience: visibleTo, newTask }));
   useEffect(() => {
@@ -45,8 +48,6 @@ export function JournalBody({
     immediatelyRender: false,
     editable,
     autofocus: autoFocus ? "end" : false,
-    content: value,
-    contentType: "markdown",
     extensions: [
       ...journalExtensions({
         ...options,
@@ -63,9 +64,10 @@ export function JournalBody({
             });
           },
         },
-      }),
-      Placeholder.configure({ placeholder: editable ? "Write here. # for a heading, - for a list, [] for a checklist, @ to mention someone or a task." : "" }),
+      }, { sharedHistory: true }),
+      Collaboration.configure({ document: doc }),
       Markdown,
+      Placeholder.configure({ placeholder: editable ? "Write here. # for a heading, - for a list, [] for a checklist, @ to mention someone or a task." : "" }),
     ],
     editorProps: {
       attributes: {
@@ -82,22 +84,8 @@ export function JournalBody({
         return true;
       },
     },
-    onUpdate: ({ editor }) => {
-      emitted.current = editor.getMarkdown();
-      onChange(emitted.current);
-    },
+    onUpdate: ({ editor }) => onMarkdown(editor.getMarkdown()),
   });
-
-  // Someone else's edits arrive as new Markdown: swap it in without moving the caret more than needed.
-  useEffect(() => {
-    if (!editor || value === emitted.current || editor.view.composing) return;
-    emitted.current = value;
-    const { from, to } = editor.state.selection;
-    editor.chain().setMeta("addToHistory", false).setContent(value, { emitUpdate: false, contentType: "markdown" }).run();
-    const size = editor.state.doc.content.size;
-    // ponytail: clamps the old position; text inserted above the caret by someone else shifts it slightly.
-    editor.commands.setTextSelection({ from: Math.min(from, size), to: Math.min(to, size) });
-  }, [editor, value]);
 
   useEffect(() => editor?.setEditable(editable), [editor, editable]);
 

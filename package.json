@@ -23,6 +23,7 @@
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
     "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-list": "^3.35.1",
     "@tiptap/extension-mention": "^3.35.1",
     "@tiptap/extension-table": "^3.35.1",
@@ -32,6 +33,7 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.3.2",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
     "lucide-react": "^1.88.0",
@@ -39,6 +41,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "yjs": "^13.6.33",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -8,6 +8,7 @@ import { runAction } from "@/server/action";
 import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
 import { createAgendaItem, deleteAgendaItem, setAgendaStatus, updateAgendaItem } from "@/server/services/agenda";
 import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
+import { updateJournalBody } from "@/server/services/journal-doc";
 import { createJournalEntry, deleteJournalEntry, moveJournalEntries, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
@@ -74,6 +75,8 @@ export const createJournalAction = async (input: unknown) => runAction((a) => cr
 // Autosave runs every few seconds while typing; the editor refreshes the entry list itself when needed.
 export const updateJournalAction = async (id: string, input: unknown) =>
   runAction((a) => updateJournalEntry(a, id, input), { refresh: false });
+export const updateJournalBodyAction = async (id: string, body: string) =>
+  runAction((a) => updateJournalBody(a, id, body), { refresh: false });
 export const moveJournalAction = async (ids: string[], folder: string) => runAction((a) => moveJournalEntries(a, { ids, folder }));
 export const saveDiscordSettingsAction = async (input: unknown) => runAction((a) => saveDiscordSettings(a, input));
 export const createDiscordLinkCodeAction = async () => runAction((a) => createLinkCode(a), { refresh: false });

@@ -109,6 +109,10 @@ Commands: `/tasks board [subteam]` and `/tasks due [subteam]` (no link needed; t
 
 To try commands from a local server, expose it with a tunnel and put the tunnel URL in the Interactions Endpoint URL, with `DISCORD_PUBLIC_KEY` in `.env.local`. Without `DISCORD_PUBLIC_KEY` the endpoint refuses everything. Slash commands and cron have only been tested with mocked requests, not against Discord or Vercel.
 
+## Journal live editing
+
+An entry's text is a Yjs document stored as small updates in `journal/{id}/ydoc`. Browsers read and append updates directly (`firestore.rules`), signed in with a Firebase custom token from `/api/journal/[id]/session`, so **deploy the rules (step 7 above) before the app**, and production needs `FIREBASE_SERVICE_ACCOUNT_KEY` (it signs those tokens). The server seeds older entries from their Markdown `body` on first open, merges a busy entry's updates into one when it has more than 40, and keeps `body` as a Markdown copy (list, search, @mention notices) that the editor saves a few seconds after changes. `body` is never edited anywhere else. Cost: about one Firestore write per 600 ms per person typing. Undo (Ctrl/Cmd+Z) and redo (Ctrl/Cmd+Shift+Z or Ctrl+Y) only touch your own changes.
+
 ## Conventions
 
 - Business rules and writes go in `src/server/services/`, with `assertCan` first. Server actions in `src/app/actions.ts` stay one line each.

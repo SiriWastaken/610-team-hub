@@ -5,35 +5,39 @@ import Link from "next/link";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { deleteJournalAction, markMentionsReadAction, updateJournalAction } from "@/app/actions";
+import * as Y from "yjs";
+import { deleteJournalAction, markMentionsReadAction, updateJournalAction, updateJournalBodyAction } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { ROLES, VISIBILITY_LABELS, type JournalEntry, type Role } from "@/lib/domain";
 import { canSee } from "@/lib/permissions";
 import { useWorkspace } from "@/components/shell/workspace";
-import { mergeField, mergeText } from "@/lib/merge";
+import { mergeField } from "@/lib/merge";
 import { JournalBody } from "./journal-body";
+import { connectLiveDoc, type LiveStatus } from "./live-doc";
 import { normalizeMarkdown } from "./schema";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
-type Doc = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo">;
+type Doc = Pick<JournalEntry, "date" | "title" | "folder" | "visibleTo">;
 const AUTOSAVE_MS = 400;
 
-const docOf = ({ date, title, body, folder, visibleTo }: Doc): Doc => ({ date, title, body: normalizeMarkdown(body), folder, visibleTo });
+const BODY_SAVE_MS = 3000;
+
+const docOf = ({ date, title, folder, visibleTo }: Doc): Doc => ({ date, title, folder, visibleTo });
 const FIELDS = ["date", "title", "folder", "visibleTo"] as const;
-const sameDoc = (a: Doc, b: Doc) => a.body === b.body && FIELDS.every((k) => a[k] === b[k]);
+const sameDoc = (a: Doc, b: Doc) => FIELDS.every((k) => a[k] === b[k]);
 const merge = (base: Doc, mine: Doc, theirs: Doc): Doc => ({
   date: mergeField(base.date, mine.date, theirs.date),
   title: mergeField(base.title, mine.title, theirs.title),
   folder: mergeField(base.folder, mine.folder, theirs.folder),
   visibleTo: mergeField(base.visibleTo, mine.visibleTo, theirs.visibleTo),
-  body: mergeText(base.body, mine.body, theirs.body),
 });
 
 /**
- * A full-page entry like a Google Doc. Writes autosave and merge: each save sends the version it started
- * from, and the server merges in anyone else's edits. Other people's saves also arrive live and merge in.
+ * A full-page entry like a Google Doc. The text is a shared document that everyone sees change live (see
+ * live-doc.ts). The title, date, folder and who can see it autosave and merge: each save sends the version it
+ * started from, and the server merges in anyone else's edits. The server also keeps a Markdown copy of the text.
  */
 export function JournalEditor({
   entry,
@@ -71,6 +75,53 @@ export function JournalEditor({
     setDoc(next);
     setFolder(next.folder);
   }, []);
+
+  // The text: a shared document, kept in step with everyone else editing it.
+  const [ydoc] = useState(() => new Y.Doc());
+  const [live, setLive] = useState<LiveStatus>("connecting");
+  // An empty entry has nothing to wait for, so writing can start at once; others show once their text has loaded.
+  const [ready, setReady] = useState(!entry.body.trim());
+  const [focusText, setFocusText] = useState(false);
+  const link = useRef<ReturnType<typeof connectLiveDoc> | null>(null);
+  useEffect(() => {
+    const l = connectLiveDoc(entry.id, ydoc, (s) => {
+      setLive(s);
+      if (s === "live" || s === "saving") setReady(true);
+    });
+    link.current = l;
+    return () => l.close();
+  }, [entry.id, ydoc]);
+
+  // The server keeps a Markdown copy of the text for the entry list and @mention notices, saved after a pause.
+  // Everyone sends it after any change; the server ignores copies that match what it has.
+  const markdown = useRef<string | null>(null);
+  const sentMarkdown = useRef(normalizeMarkdown(entry.body));
+  const bodyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const sendMarkdown = useCallback(() => {
+    clearTimeout(bodyTimer.current);
+    const md = markdown.current === null ? null : normalizeMarkdown(markdown.current);
+    if (md === null || md === sentMarkdown.current) return;
+    sentMarkdown.current = md;
+    void updateJournalBodyAction(entry.id, md).then((r) => {
+      if (!r.ok) sentMarkdown.current = ""; // tries again after the next edit
+    });
+  }, [entry.id]);
+  const onMarkdown = useCallback(
+    (md: string) => {
+      markdown.current = md;
+      clearTimeout(bodyTimer.current);
+      bodyTimer.current = setTimeout(sendMarkdown, BODY_SAVE_MS);
+    },
+    [sendMarkdown],
+  );
+  useEffect(() => {
+    const onHide = () => document.visibilityState === "hidden" && sendMarkdown();
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      sendMarkdown();
+    };
+  }, [sendMarkdown]);
 
   // Opening an entry clears the reader's mentions in it.
   const mentioned = ws.mentions.some((m) => m.kind === "journal" && m.targetId === entry.id);
@@ -156,7 +207,7 @@ export function JournalEditor({
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
-      if (!sameDoc(latest.current, lastSaved.current)) e.preventDefault();
+      if (!sameDoc(latest.current, lastSaved.current) || link.current?.hasUnsent()) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", onLeave);
@@ -166,7 +217,8 @@ export function JournalEditor({
     };
   }, [save, canEdit]);
 
-  const status = { saved: `Saved ${formatTimestamp(savedAt)}`, dirty: "Editing", saving: "Saving…", error: "Not saved. Retrying" }[state];
+  const shown: SaveState = live === "offline" ? "error" : live === "saving" && state === "saved" ? "saving" : state;
+  const status = { saved: `Saved ${formatTimestamp(savedAt)}`, dirty: "Editing", saving: "Saving…", error: "Not saved. Retrying" }[shown];
 
   return (
     <article
@@ -237,7 +289,7 @@ export function JournalEditor({
         </span>
         {canEdit && (
           <span className="ml-auto flex items-center gap-2">
-            <span role="status" className={state === "error" ? "text-danger" : undefined} data-testid="save-state">
+            <span role="status" className={shown === "error" ? "text-danger" : undefined} data-testid="save-state">
               {status}
             </span>
             {confirm ? (
@@ -251,6 +303,7 @@ export function JournalEditor({
                       const r = await deleteJournalAction(entry.id);
                       if (!r.ok) return toast(r.error, "error");
                       lastSaved.current = latest.current;
+                      markdown.current = null;
                       router.push("/journal");
                     })
                   }
@@ -281,6 +334,7 @@ export function JournalEditor({
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
+            setFocusText(!ready); // still loading: the text takes focus once it appears
             (e.currentTarget.closest("article")?.querySelector('[aria-label="Entry"]') as HTMLElement | null)?.focus();
           }}
           className="w-full bg-transparent text-[28px] leading-tight font-semibold tracking-tight outline-none placeholder:text-fg-3 focus-visible:outline-none"
@@ -288,13 +342,19 @@ export function JournalEditor({
       ) : (
         <h2 className="text-[28px] leading-tight font-semibold tracking-tight">{entry.title || "Untitled"}</h2>
       )}
-      <JournalBody
-        value={doc.body}
-        onChange={(body) => setDoc((d) => ({ ...d, body }))}
-        editable={canEdit}
-        visibleTo={doc.visibleTo}
-        autoFocus={canEdit && Boolean(entry.title)}
-      />
+      {ready ? (
+        <JournalBody doc={ydoc} onMarkdown={onMarkdown} editable={canEdit} visibleTo={doc.visibleTo} autoFocus={canEdit && (Boolean(entry.title) || focusText)} />
+      ) : live === "offline" ? (
+        <p className="mt-4 text-sm text-fg-2">
+          Live editing could not connect.{" "}
+          <button type="button" className="underline" onClick={() => window.location.reload()}>
+            Reload
+          </button>{" "}
+          to try again.
+        </p>
+      ) : (
+        <p className="mt-4 text-sm text-fg-3">Opening…</p>
+      )}
     </article>
   );
 }

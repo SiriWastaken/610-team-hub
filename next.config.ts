@@ -13,7 +13,9 @@ const nextConfig: NextConfig = {
     },
   },
   devIndicators: false,
-  serverExternalPackages: ["firebase-admin"],
+  // Local development only: lets the browser find the Firestore emulator that the server was started with.
+  env: { NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST: process.env.NODE_ENV === "production" ? "" : (process.env.FIRESTORE_EMULATOR_HOST ?? "") },
+  serverExternalPackages: ["firebase-admin", "yjs"],
   experimental: {
     serverActions: {
       // VS Code dev tunnels rewrite Origin to localhost:<port> but send the tunnel host in x-forwarded-host,

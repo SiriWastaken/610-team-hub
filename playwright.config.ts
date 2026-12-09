@@ -43,6 +43,8 @@ export default defineConfig({
       NEXT_DIST_DIR: ".next-e2e",
       GCLOUD_PROJECT: E2E.project,
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: E2E.project,
+      NEXT_PUBLIC_FIREBASE_API_KEY: "demo-key", // the live journal signs in to Firestore from the browser
+      NEXT_PUBLIC_FIREBASE_APP_ID: "demo-app",
       NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: `${E2E.project}.firebaseapp.com`,
       NEXT_PUBLIC_AUTH_EMULATOR_URL: `http://${E2E.authHost}`,
       FIREBASE_AUTH_EMULATOR_HOST: E2E.authHost,

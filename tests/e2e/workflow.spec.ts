@@ -322,8 +322,8 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
   await expect(dialog.getByLabel("Task title")).toHaveValue("Next: tune PID on carpet.");
   await dialog.getByRole("button", { name: "Add task" }).click();
   await expect(entry.locator(".mention")).toHaveCount(3);
-  // The note keeps its words; the task is linked right after them.
-  await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/Next: tune PID on carpet\. \[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
+  // The selected words become the task link.
+  await expect.poll(journalBody, { timeout: 10_000 }).toMatch(/aligned\. All four\.\s+\[@ id="task:[^"]+" label="Next: tune PID on carpet\."\]/);
   await shot(page, "06-journal-mentions");
   // Clicking a task mention opens the task.
   await entry.locator(".mention", { hasText: "Tune swerve module PID" }).click();
@@ -349,7 +349,7 @@ test("journal mentions link tasks and people, and notes turn into tasks", async 
 test("journal entries go in folders and can be kept to executives and mentors", async ({ page, browser }) => {
   await login(page, "exec");
   await page.goto("/journal");
-  await page.getByLabel("Folder").fill("Build season");
+  await page.getByLabel("Folder", { exact: true }).fill("Build season");
   await page.getByLabel("Who can see this").selectOption({ label: "Executives and mentors" });
   // Executives cannot hide an entry from themselves.
   await expect(page.getByLabel("Who can see this").getByRole("option", { name: "Mentors only" })).toHaveCount(0);

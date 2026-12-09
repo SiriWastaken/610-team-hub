@@ -3,7 +3,8 @@ rules_version = '2';
 // Team Hub writes go exclusively through the Next.js server (Admin SDK), which validates input and
 // checks roles. The Admin SDK bypasses these rules. These rules are defense in depth for anyone who
 // talks to Firestore directly with a client SDK and a valid Firebase sign-in:
-//   * No client can write anything, so no one can create data or change their own role.
+//   * No client can write anything, so no one can create data or change their own role. The one exception is
+//     journal live-editing updates (below), which only people who may edit journals can append.
 //   * Only active Team Hub users can read shared team data, matching what the app shows them.
 //   * Invitations and audit logs are readable by mentors only.
 //   * Journal entries are readable by the roles they are shared with.
@@ -40,6 +41,28 @@ service cloud.firestore {
     match /journal/{id} {
       allow read: if isActiveUser() && rank(profile().role) >= rank(resource.data.get('visibleTo', 'member'));
       allow write: if false;
+    }
+
+    // Live editing: each entry's shared document is a set of small updates that browsers append directly.
+    // Updates are never changed or deleted by clients (the server compacts them). The `admin` sign-in claim is
+    // set only by the server, for ADMIN_EMAILS admins, whom these rules cannot otherwise recognise.
+    function isAdminClaim() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
+    function canReadEntry(id) {
+      return isActiveUser() && (isAdminClaim()
+        || rank(profile().role) >= rank(get(/databases/$(database)/documents/journal/$(id)).data.get('visibleTo', 'member')));
+    }
+    match /journal/{id}/ydoc/{update} {
+      allow read: if canReadEntry(id);
+      allow create: if canReadEntry(id)
+        && (isAdminClaim() || rank(profile().role) >= 1)
+        && request.resource.data.keys().hasOnly(['u', 'by', 'at'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.u is bytes
+        && request.resource.data.u.size() < 500000
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // Draft agendas are for executives and mentors. ADMIN_EMAILS admins are not known to the rules; they

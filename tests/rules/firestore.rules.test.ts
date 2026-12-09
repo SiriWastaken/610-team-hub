@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { Bytes, doc, getDoc, serverTimestamp, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 let env: RulesTestEnvironment;
@@ -123,5 +123,40 @@ describe("writes are server-only", () => {
   it("nobody can forge invitations or audit entries", async () => {
     await assertFails(setDoc(doc(as("mentor"), "invitations/me@x.test"), { role: "mentor" }));
     await assertFails(setDoc(doc(as("mentor"), "auditLogs/fake"), { action: "x" }));
+  });
+});
+
+describe("journal live-editing updates", () => {
+  const update = (uid: string, over: object = {}) => ({ u: Bytes.fromUint8Array(new Uint8Array([1, 2, 3])), by: uid, at: serverTimestamp(), ...over });
+  const asAdmin = () => env.authenticatedContext("member", { admin: true }).firestore();
+
+  it("executives and mentors can append and read updates on entries they can see", async () => {
+    await assertSucceeds(setDoc(doc(as("exec"), "journal/open/ydoc/a"), update("exec")));
+    await assertSucceeds(setDoc(doc(as("mentor"), "journal/execs/ydoc/a"), update("mentor")));
+    await assertSucceeds(getDoc(doc(as("member"), "journal/open/ydoc/a")));
+  });
+  it("members and signed-out users cannot write", async () => {
+    await assertFails(setDoc(doc(as("member"), "journal/open/ydoc/b"), update("member")));
+    await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), "journal/open/ydoc/b"), update("x")));
+  });
+  it("hidden entries stay hidden, for reading and writing", async () => {
+    await assertFails(getDoc(doc(as("member"), "journal/execs/ydoc/a")));
+    await assertFails(setDoc(doc(as("exec"), "journal/mentors/ydoc/b"), update("exec")));
+  });
+  it("updates must be bytes, signed with your own id, stamped by the server, and small", async () => {
+    await assertFails(setDoc(doc(as("exec"), "journal/open/ydoc/c"), update("mentor")));
+    await assertFails(setDoc(doc(as("exec"), "journal/open/ydoc/c"), update("exec", { u: "text" })));
+    await assertFails(setDoc(doc(as("exec"), "journal/open/ydoc/c"), update("exec", { at: new Date(0) })));
+    await assertFails(setDoc(doc(as("exec"), "journal/open/ydoc/c"), update("exec", { extra: 1 })));
+    await assertFails(setDoc(doc(as("exec"), "journal/open/ydoc/c"), update("exec", { u: Bytes.fromUint8Array(new Uint8Array(600_000)) })));
+  });
+  it("updates cannot be changed or deleted by clients", async () => {
+    await assertSucceeds(setDoc(doc(as("exec"), "journal/open/ydoc/d"), update("exec")));
+    await assertFails(updateDoc(doc(as("exec"), "journal/open/ydoc/d"), { by: "mentor" }));
+    await assertFails(deleteDoc(doc(as("mentor"), "journal/open/ydoc/d")));
+  });
+  it("a server-issued admin claim opens restricted entries", async () => {
+    await assertSucceeds(setDoc(doc(asAdmin(), "journal/mentors/ydoc/e"), update("member")));
+    await assertSucceeds(getDoc(doc(asAdmin(), "journal/mentors/ydoc/e")));
   });
 });

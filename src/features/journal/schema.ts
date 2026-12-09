@@ -9,8 +9,12 @@ import { StarterKit } from "@tiptap/starter-kit";
  * What a journal entry can contain. Bodies are stored as Markdown; mentions are written as
  * `[@ id="user:<uid>" label="Name"]` or `[@ id="task:<id>" label="Title"]`.
  */
-export const journalExtensions = (mention: Parameters<typeof Mention.configure>[0] = {}): AnyExtension[] => [
-  StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+export const journalExtensions = (
+  mention: Parameters<typeof Mention.configure>[0] = {},
+  /** Live editing brings its own undo and redo, which only undo your own changes. */
+  { sharedHistory = false } = {},
+): AnyExtension[] => [
+  StarterKit.configure({ link: { openOnClick: false, autolink: true }, ...(sharedHistory && { undoRedo: false }) }),
   TaskList,
   TaskItem.configure({ nested: true }),
   Table,
@@ -28,5 +32,5 @@ let manager: MarkdownManager | null = null;
 export function normalizeMarkdown(md: string): string {
   if (!md.trim()) return "";
   manager ??= new MarkdownManager({ extensions: journalExtensions() });
-  return manager.serialize(manager.parse(md));
+  return manager.serialize(manager.parse(md)).trimEnd(); // an empty last paragraph is not text
 }

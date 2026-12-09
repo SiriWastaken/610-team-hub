@@ -79,5 +79,5 @@ export async function deleteJournalEntry(actor: Actor, entryId: string): Promise
   const ref = col("journal").doc(entryId);
   const snap = await ref.get();
   if (!snap.exists || !canSee(actor.role, toJournal(snap).visibleTo, actor.admin)) throw new NotFoundError("Journal entry");
-  await ref.delete();
+  await db().recursiveDelete(ref); // the entry and its live document updates
 }
