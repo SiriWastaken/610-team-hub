@@ -13,12 +13,15 @@ const COMPACT_AT = 40;
 
 export type LiveStatus = "connecting" | "live" | "saving" | "offline";
 
+/** A short reason for the person to read out when live editing cannot start, e.g. "permission-denied". */
+const why = (e: unknown) => (e as { code?: string })?.code ?? (e as Error)?.message ?? "unknown";
+
 /**
  * Keeps `doc` in step with the entry's updates in Firestore: every update anyone appends is applied here,
  * and edits made here are appended in small batches. Updates combine in any order, so there are no
  * conflicts to resolve. Returns a function that disconnects, and whether anything is still unsent.
  */
-export function connectLiveDoc(entryId: string, doc: Y.Doc, onStatus: (s: LiveStatus) => void) {
+export function connectLiveDoc(entryId: string, doc: Y.Doc, onStatus: (s: LiveStatus, reason?: string) => void) {
   let closed = false;
   let pending: Uint8Array[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,12 +79,12 @@ export function connectLiveDoc(entryId: string, doc: Y.Doc, onStatus: (s: LiveSt
         },
         (e) => {
           console.error("Live journal: reading updates failed", e);
-          onStatus("offline");
+          onStatus("offline", why(e));
         },
       );
     } catch (e) {
       console.error("Live journal: could not connect", e);
-      if (!closed) onStatus("offline");
+      if (!closed) onStatus("offline", why(e));
     }
   })();
 

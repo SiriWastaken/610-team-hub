@@ -80,12 +80,14 @@ export function JournalEditor({
   const [ydoc] = useState(() => new Y.Doc());
   const [live, setLive] = useState<LiveStatus>("connecting");
   // An empty entry has nothing to wait for, so writing can start at once; others show once their text has loaded.
+  const [reason, setWhy] = useState("");
   const [ready, setReady] = useState(!entry.body.trim());
   const [focusText, setFocusText] = useState(false);
   const link = useRef<ReturnType<typeof connectLiveDoc> | null>(null);
   useEffect(() => {
-    const l = connectLiveDoc(entry.id, ydoc, (s) => {
+    const l = connectLiveDoc(entry.id, ydoc, (s, reason) => {
       setLive(s);
+      if (reason) setWhy(reason);
       if (s === "live" || s === "saving") setReady(true);
     });
     link.current = l;
@@ -351,6 +353,7 @@ export function JournalEditor({
             Reload
           </button>{" "}
           to try again.
+          {reason && <span className="block text-xs text-fg-3">Reason: {reason}</span>}
         </p>
       ) : (
         <p className="mt-4 text-sm text-fg-3">Opening…</p>

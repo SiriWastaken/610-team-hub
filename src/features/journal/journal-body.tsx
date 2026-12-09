@@ -2,6 +2,9 @@
 
 import { Markdown } from "@tiptap/markdown";
 import Collaboration from "@tiptap/extension-collaboration";
+import { Extension } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
@@ -14,6 +17,46 @@ import type { Role } from "@/lib/domain";
 import { mentionContent as mention, mentionOptions, type MentionLive } from "@/features/mentions/config";
 import type { MentionItem } from "@/features/mentions/menu";
 import { journalExtensions } from "./schema";
+
+/** Tab indents a list item and Shift+Tab lifts it back; inside a list they never move focus away. */
+const ListIndent = Extension.create({
+  name: "listIndent",
+  addKeyboardShortcuts() {
+    const item = () => (this.editor.isActive("taskItem") ? "taskItem" : this.editor.isActive("listItem") ? "listItem" : null);
+    return {
+      Tab: () => {
+        const type = item();
+        return type ? this.editor.commands.sinkListItem(type) || true : false;
+      },
+      "Shift-Tab": () => {
+        const type = item();
+        return type ? this.editor.commands.liftListItem(type) || true : false;
+      },
+    };
+  },
+});
+
+/** Task links whose task was deleted are crossed out instead of looking alive. */
+const taskExists = (live: MentionLive, id: string) => live.ws.tasks.some((t) => t.id === id);
+const DeletedTasks = (live: MentionLive) =>
+  Extension.create({
+    name: "deletedTasks",
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        props: {
+          decorations: (state) => {
+            const marks: Decoration[] = [];
+            state.doc.descendants((node, pos) => {
+              const [kind, id] = String(node.attrs.id ?? "").split(":");
+              if (node.type.name === "mention" && kind === "task" && !taskExists(live, id))
+                marks.push(Decoration.node(pos, pos + node.nodeSize, { class: "mention-gone", title: "This task was deleted" }));
+            });
+            return DecorationSet.create(state.doc, marks);
+          },
+        },
+      }),
+    ],
+  });
 
 /**
  * The journal page itself: one editor that formats Markdown as you type (# heading, - list, [] checklist,
@@ -66,6 +109,8 @@ export function JournalBody({
         },
       }, { sharedHistory: true }),
       Collaboration.configure({ document: doc }),
+      ListIndent,
+      DeletedTasks(live),
       Markdown,
       Placeholder.configure({ placeholder: editable ? "Write here. # for a heading, - for a list, [] for a checklist, @ to mention someone or a task." : "" }),
     ],
@@ -79,7 +124,7 @@ export function JournalBody({
       // A task mention opens the task.
       handleClickOn: (_view, _pos, node) => {
         const [kind, id] = String(node.attrs.id ?? "").split(":");
-        if (node.type.name !== "mention" || kind !== "task" || !id) return false;
+        if (node.type.name !== "mention" || kind !== "task" || !id || !taskExists(live, id)) return false;
         openTask(id);
         return true;
       },
@@ -88,6 +133,10 @@ export function JournalBody({
   });
 
   useEffect(() => editor?.setEditable(editable), [editor, editable]);
+  // Re-check task links when tasks are added or deleted.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
+  }, [editor, ws.tasks]);
 
   return (
     <>

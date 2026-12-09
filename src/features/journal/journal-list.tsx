@@ -1,25 +1,32 @@
 "use client";
 
-import { Check, ChevronRight, Folder, FolderPlus, Lock, X } from "lucide-react";
+import { Check, ChevronRight, Folder, FolderPlus, Lock, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { useState, useTransition, type DragEvent, type MouseEvent } from "react";
-import { createJournalAction, moveJournalAction } from "@/app/actions";
+import { createJournalAction, deleteJournalAction, moveJournalAction } from "@/app/actions";
 import { useWorkspace } from "@/components/shell/workspace";
 import { cn } from "@/components/ui/cn";
 import { Select } from "@/components/ui/field";
+import { Popover } from "@/components/ui/popover";
+import { pointAt } from "@/features/tasks/card-menu";
 import { useToast } from "@/components/ui/toast";
 import { formatDate } from "@/lib/dates";
 import { VISIBILITY_LABELS, type JournalEntry } from "@/lib/domain";
 import { NewEntryButton } from "./new-entry-button";
 
 const NEW_FOLDER = "__new";
+const MENU_ID = "journal-menu";
+
+type RowMenu = { entry: JournalEntry; anchor: ReturnType<typeof pointAt> };
 
 /**
  * Folders first (A to Z, newest entry first inside), then loose entries by month. Hidden on small screens
  * while an entry is open. Tick entries (or Cmd/Ctrl-click, Shift-click for a range) and move them to a
  * folder from the bar that appears, or drag them onto a folder. A folder is made by naming it: from the
- * top, from the gap above any folder, or while moving entries.
+ * top, from the gap above any folder, or while moving entries. Right-click an entry to delete it or move it
+ * to a folder without opening it.
  */
 export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; canWrite: boolean }) {
   const pathname = usePathname();
@@ -34,6 +41,7 @@ export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; ca
   const [naming, setNaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string[]>([]);
   const [over, setOver] = useState<string | null>(null);
+  const [menu, setMenu] = useState<RowMenu | null>(null);
   if (entries.length === 0) return null;
 
   const folders = new Map<string, JournalEntry[]>();
@@ -65,6 +73,22 @@ export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; ca
       if (!r.ok) return toast(r.error, "error");
       setNaming(null);
       router.push(`/journal/${r.data}`);
+    });
+  }
+  function openMenu(e: MouseEvent, entry: JournalEntry) {
+    if (!canWrite) return;
+    e.preventDefault();
+    flushSync(() => setMenu({ entry, anchor: pointAt(e.clientX, e.clientY) }));
+    const el = document.getElementById(MENU_ID);
+    if (el?.matches(":popover-open")) el.hidePopover();
+    el?.showPopover();
+  }
+  function remove(entry: JournalEntry) {
+    start(async () => {
+      const r = await deleteJournalAction(entry.id);
+      if (!r.ok) return toast(r.error, "error");
+      toast("Entry deleted");
+      if (pathname === `/journal/${entry.id}`) router.push("/journal");
     });
   }
   function toggle(id: string, shift: boolean) {
@@ -106,6 +130,7 @@ export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; ca
           <li
             key={e.id}
             className="group/row relative"
+            onContextMenu={(ev) => openMenu(ev, e)}
             draggable={canWrite}
             onDragStart={(ev) => {
               const ids = picked ? selected : [e.id];
@@ -259,7 +284,96 @@ export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; ca
           {list(items)}
         </div>
       ))}
+      <Popover
+        id={MENU_ID}
+        anchor={() => menu?.anchor ?? null}
+        role="menu"
+        aria-label={menu ? `Actions for ${menu.entry.title || "Untitled"}` : "Entry actions"}
+        className="w-56 p-1"
+      >
+        {(close) =>
+          menu && (
+            <RowMenuItems
+              key={menu.entry.id}
+              entry={menu.entry}
+              folders={sortedFolders.map(([name]) => name)}
+              close={close}
+              onMove={(folder) => move([menu.entry.id], folder)}
+              onNewFolder={() => {
+                setSelected([menu.entry.id]);
+                setNaming("top");
+              }}
+              onDelete={() => remove(menu.entry)}
+            />
+          )
+        }
+      </Popover>
     </nav>
+  );
+}
+
+function RowMenuItems({
+  entry,
+  folders,
+  close,
+  onMove,
+  onNewFolder,
+  onDelete,
+}: {
+  entry: JournalEntry;
+  folders: string[];
+  close: () => void;
+  onMove: (folder: string) => void;
+  onNewFolder: () => void;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const item = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-hover focus-visible:bg-hover";
+  const run = (fn: () => void) => () => {
+    close();
+    fn();
+  };
+  if (confirming)
+    return (
+      <div className="flex flex-col gap-2 p-2">
+        <p className="text-sm">Delete this entry?</p>
+        <div className="flex gap-1.5">
+          <button type="button" role="menuitem" autoFocus onClick={run(onDelete)} className="h-7 rounded-md bg-danger px-2.5 text-xs font-medium text-white hover:opacity-90">
+            Delete
+          </button>
+          <button type="button" role="menuitem" onClick={() => setConfirming(false)} className="h-7 rounded-md px-2.5 text-xs font-medium text-fg-2 hover:bg-hover">
+            Keep
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <p className="px-2 pt-1 pb-0.5 text-2xs font-semibold tracking-wide text-fg-3 uppercase">Move to folder</p>
+      {folders
+        .filter((f) => f !== entry.folder)
+        .map((f) => (
+          <button key={f} type="button" role="menuitem" onClick={run(() => onMove(f))} className={item}>
+            <Folder className="size-3.5 shrink-0 text-fg-3" />
+            <span className="truncate">{f}</span>
+          </button>
+        ))}
+      {entry.folder && (
+        <button type="button" role="menuitem" onClick={run(() => onMove(""))} className={item}>
+          <X className="size-3.5 shrink-0 text-fg-3" />
+          No folder
+        </button>
+      )}
+      <button type="button" role="menuitem" onClick={run(onNewFolder)} className={item}>
+        <FolderPlus className="size-3.5 shrink-0 text-fg-3" />
+        New folder...
+      </button>
+      <div className="my-1 h-px bg-line" />
+      <button type="button" role="menuitem" onClick={() => setConfirming(true)} className={cn(item, "text-danger")}>
+        <Trash2 className="size-3.5 shrink-0" />
+        Delete entry
+      </button>
+    </>
   );
 }
 
