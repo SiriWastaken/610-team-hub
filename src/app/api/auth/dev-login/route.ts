@@ -4,6 +4,7 @@ import { isEmulatorMode } from "@/server/firebase-admin";
 import { devEmail } from "@/server/dev-account";
 import { isSameOrigin } from "@/server/request-guard";
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from "@/server/session";
+import { APP_NAME } from "@/lib/brand";
 
 const body = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,32}$/),
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   const { idToken } = (await res.json()) as { idToken: string };
 
   const session = await createSession(idToken);
-  if (!session.ok) return NextResponse.json({ error: "This account has no Team Hub access. Run npm run seed." }, { status: 403 });
+  if (!session.ok) return NextResponse.json({ error: `This account has no ${APP_NAME} access. Run npm run seed.` }, { status: 403 });
   const out = NextResponse.json({ ok: true });
   out.cookies.set(SESSION_COOKIE, session.cookie, sessionCookieOptions(session.maxAge));
   return out;

@@ -6,12 +6,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { clientAuth } from "@/lib/firebase-client";
+import { APP_NAME } from "@/lib/brand";
 
 const MESSAGES: Record<string, string> = {
   "no-access": "Use your crescentschool.org Google account. Other accounts need an invitation from a mentor.",
   stale: "That sign-in took too long. Try again.",
   "invalid-token": "Google sign-in could not be verified. Try again.",
-  Forbidden: "The server refused this address. Open Team Hub from its usual link and try again.",
+  Forbidden: `The server refused this address. Open ${APP_NAME} from its usual link and try again.`,
 };
 
 /** Firebase's error codes, in words someone can act on. Anything else shows its code so it can be reported. */

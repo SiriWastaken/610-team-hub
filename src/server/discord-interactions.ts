@@ -8,6 +8,7 @@ import { col, toProject, toSubteam, toTask, toUser } from "./collections";
 import { actorForDiscord, linkDiscord, unlinkDiscord } from "./services/discord-link";
 import { ConflictError, NotFoundError } from "./services/common";
 import { createTask, setTaskStatus } from "./services/tasks";
+import { APP_NAME } from "@/lib/brand";
 
 // The slice of Discord's interaction payload these commands read.
 interface Option {
@@ -31,7 +32,7 @@ export const COMMAND = 2;
 export const AUTOCOMPLETE = 4;
 const EPHEMERAL = 64;
 
-const NOT_LINKED = "Your Discord account is not linked to Team Hub yet. In Team Hub, click the Discord button at the bottom of the sidebar, then run `/link` here with the code it shows.";
+const NOT_LINKED = `Your Discord account is not linked to ${APP_NAME} yet. In ${APP_NAME}, click the Discord button at the bottom of the sidebar, then run \`/link\` here with the code it shows.`;
 const clean = (title: string) => title.replace(/\*/g, "");
 
 const userId = (i: Interaction) => (i.member?.user ?? i.user)?.id ?? "";
@@ -103,7 +104,7 @@ async function act(i: Interaction, command: string): Promise<string> {
 export async function runCommand(i: Interaction): Promise<string[]> {
   try {
     const name = i.data?.name;
-    if (name === "link") return [`Linked to **${await linkDiscord(option(i, "code") ?? "", userId(i))}** in Team Hub.`];
+    if (name === "link") return [`Linked to **${await linkDiscord(option(i, "code") ?? "", userId(i))}** in ${APP_NAME}.`];
     if (name === "unlink") {
       const actor = await actorForDiscord(userId(i));
       if (actor) await unlinkDiscord(actor.uid);

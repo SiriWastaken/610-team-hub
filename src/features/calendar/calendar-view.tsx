@@ -4,10 +4,12 @@ import { ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { setTaskStatusAction } from "@/app/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { StatusIcon } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { formatTime } from "@/lib/agenda";
 import { calendarItems, type CalendarItem } from "@/lib/calendar";
@@ -460,6 +462,8 @@ function Agenda({
 function Entry({ item, onEvent }: { item: CalendarItem; onEvent: (e: TeamEvent) => void }) {
   const ws = useWorkspace();
   const { openTask } = useTaskDialog();
+  const canCheck = useCan("task:write");
+  const toast = useToast();
   if (item.kind === "event") {
     const e = item.event;
     const color = e.subteamId ? `var(--sub-${ws.lookup.subteam(e.subteamId)?.color ?? "slate"})` : "var(--accent)";
@@ -488,16 +492,29 @@ function Entry({ item, onEvent }: { item: CalendarItem; onEvent: (e: TeamEvent) 
   const t = item.task;
   const color = `var(--sub-${ws.lookup.subteam(t.subteamId)?.color ?? "slate"})`;
   const overdue = t.status !== "completed" && t.dueDate! < ws.today;
+  const done = t.status === "completed";
   return (
-    <button
-      type="button"
-      onClick={() => openTask(t.id)}
-      className="flex w-full items-center gap-1.5 truncate rounded px-1.5 py-0.5 text-left text-xs hover:bg-hover"
-      title={`${t.title} (due)`}
-    >
-      <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full" style={{ background: color }} />
-      <StatusIcon status={t.status} className="size-3" />
-      <span className={cn("truncate", t.status === "completed" && "text-fg-3 line-through", overdue && "text-danger")}>{t.title}</span>
-    </button>
+    <div className="flex w-full items-center rounded text-xs hover:bg-hover" title={`${t.title} (due)`}>
+      {canCheck ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={done ? `Mark ${t.title} not done` : `Mark ${t.title} done`}
+          onClick={() => void setTaskStatusAction(t.id, done ? "not_started" : "completed").then((r) => !r.ok && toast(r.error, "error"))}
+          className="grid size-5 shrink-0 place-items-center rounded hover:bg-active"
+        >
+          <StatusIcon status={t.status} className="size-3" />
+        </button>
+      ) : (
+        <span className="grid size-5 shrink-0 place-items-center">
+          <StatusIcon status={t.status} className="size-3" />
+        </span>
+      )}
+      <button type="button" onClick={() => openTask(t.id)} className="flex min-w-0 flex-1 items-center gap-1.5 truncate py-0.5 pr-1.5 text-left">
+        <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full" style={{ background: color }} />
+        <span className={cn("truncate", done && "text-fg-3 line-through", overdue && "text-danger")}>{t.title}</span>
+      </button>
+    </div>
   );
 }

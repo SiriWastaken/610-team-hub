@@ -26,6 +26,7 @@ import { Kbd } from "@/components/ui/misc";
 import { ROLE_LABELS } from "@/lib/domain";
 import { useNavState } from "./nav-state";
 import { useCan, useWorkspace } from "./workspace";
+import { APP_NAME } from "@/lib/brand";
 
 export const NAV = [
   { href: "/", label: "Home", icon: House },
@@ -85,9 +86,8 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
       >
         <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
           <Logo />
-          <span className="text-sm font-semibold tracking-tight">Team 610</span>
-          <span className="text-sm text-fg-3">Hub</span>
-          <span className="tabular ml-auto text-2xs text-fg-3" title="Team Hub version">{APP_VERSION}</span>
+          <span className="text-sm font-semibold tracking-tight">{APP_NAME}</span>
+          <span className="tabular ml-auto text-2xs text-fg-3" title={`${APP_NAME} version`}>{APP_VERSION}</span>
         </div>
 
         <div className="px-2 pb-2">

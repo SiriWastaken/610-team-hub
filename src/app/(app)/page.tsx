@@ -11,6 +11,7 @@ import { buildOverview } from "@/lib/overview";
 import { can } from "@/lib/permissions";
 import { listAllTasks, listProjects, listSubteams, listUpcomingEvents } from "@/server/queries";
 import { requireUser } from "@/server/session";
+import { APP_NAME } from "@/lib/brand";
 
 export default async function OverviewPage() {
   const { actor, profile } = await requireUser();
@@ -29,7 +30,7 @@ export default async function OverviewPage() {
         <PageHeader title="Home" icon={<House />} meta={formatDate(today, "long")} />
         <div className="mx-auto w-full max-w-3xl px-5 py-10">
           <EmptyState
-            title="Team Hub is ready for the season"
+            title={`${APP_NAME} is ready for the season`}
             body={
               can(actor.role, "subteam:manage", actor.admin)
                 ? "Start by creating Team 610's subteams, such as Mechanical, Electrical, Programming, and Business. Each subteam gets its own task board, and everything else builds on them."
