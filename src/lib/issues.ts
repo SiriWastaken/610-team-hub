@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const ISSUE_CATEGORIES = ["mechanical", "software", "electrical", "print"] as const;
+export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
+export const ISSUE_CATEGORY_LABELS: Record<IssueCategory, string> = { mechanical: "Mechanical", software: "Software", electrical: "Electrical", print: "3D print break" };
+
 export interface IssueMedia {
   url: string;
   title: string;
@@ -10,6 +14,8 @@ export interface Issue {
   id: string;
   text: string;
   robotId: string | null;
+  /** What kind of problem it is; null when nobody said. */
+  category: IssueCategory | null;
   /** Logged at a competition. Only then is a match number asked for. */
   competition: boolean;
   /** Free text such as "Q12". Empty unless it happened at a competition. */
@@ -32,6 +38,7 @@ const id = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Invalid 
 export const issueInput = z.object({
   text: z.string().trim().min(1, "Describe the issue").max(500),
   robotId: id.nullable().default(null),
+  category: z.enum(ISSUE_CATEGORIES).nullable().default(null),
   competition: z.boolean().default(false),
   match: z.string().trim().max(30).default(""),
   description: z.string().trim().max(2000).default(""),

@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import type { Actor } from "@/lib/domain";
-import { issueConvertInput, issueFixInput, issueInput, issueMediaInput, issueNoteInput, type Issue } from "@/lib/issues";
+import { ISSUE_CATEGORIES, issueConvertInput, issueFixInput, issueInput, issueMediaInput, issueNoteInput, type Issue } from "@/lib/issues";
 import { can, ForbiddenError } from "@/lib/permissions";
 import { idInput, parse } from "@/lib/validation";
 import { col } from "../collections";
@@ -15,6 +15,7 @@ function toIssue(s: DocumentSnapshot<DocumentData>): Issue {
     id: s.id,
     text: str(d.text),
     robotId: str(d.robotId) || null,
+    category: ISSUE_CATEGORIES.find((c) => c === d.category) ?? null,
     competition: d.competition === true,
     match: str(d.match),
     description: str(d.description),

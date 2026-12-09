@@ -13,7 +13,7 @@ import { Popover } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
 import { drivePickerEnabled, pickDriveFiles } from "@/features/tasks/drive-picker";
-import type { Issue, IssueMedia } from "@/lib/issues";
+import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABELS, type Issue, type IssueCategory, type IssueMedia } from "@/lib/issues";
 
 type Robot = { id: string; name: string; archived: boolean };
 
@@ -22,6 +22,8 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
   const toast = useToast();
   const [, start] = useTransition();
   const [text, setText] = useState("");
+  const [category, setCategory] = useState<IssueCategory | null>(null);
+  const [filter, setFilter] = useState<IssueCategory | null>(null);
   const [competition, setCompetition] = useState(false);
   const [match, setMatch] = useState("");
   const [description, setDescription] = useState("");
@@ -39,14 +41,15 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
     const value = text.trim();
     if (!value) return;
     setText("");
+    setCategory(null);
     setDescription("");
     setDetails(false);
-    run(() => logIssueAction({ text: value, robotId: robotId || null, competition, match, description }));
+    run(() => logIssueAction({ text: value, robotId: robotId || null, category, competition, match, description }));
   }
 
   const robotName = (id: string | null) => robots.find((r) => r.id === id)?.name;
   const open = issues.filter((i) => !i.fixed);
-  const shown = showFixed ? issues : open;
+  const shown = (showFixed ? issues : open).filter((i) => !filter || i.category === filter);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-3 py-6 md:px-5">
@@ -79,6 +82,13 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
         <Button type="submit" variant="primary" disabled={!text.trim()}>
           Log
         </Button>
+        <div role="group" aria-label="Type of problem" className="flex w-full flex-wrap gap-1.5">
+          {ISSUE_CATEGORIES.map((c) => (
+            <Chip key={c} active={category === c} onClick={() => setCategory(category === c ? null : c)}>
+              {ISSUE_CATEGORY_LABELS[c]}
+            </Chip>
+          ))}
+        </div>
         <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-1.5 text-xs text-fg-2">
             <input type="checkbox" checked={competition} onChange={(e) => setCompetition(e.target.checked)} />
@@ -112,6 +122,14 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
         </label>
       </div>
 
+      <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5 pb-2">
+        {ISSUE_CATEGORIES.map((c) => (
+          <Chip key={c} active={filter === c} onClick={() => setFilter(filter === c ? null : c)}>
+            {ISSUE_CATEGORY_LABELS[c]}
+          </Chip>
+        ))}
+      </div>
+
       {shown.length === 0 ? (
         <EmptyState title="Nothing broken" body="Log issues as they happen, so the next build session knows what to fix." />
       ) : (
@@ -122,6 +140,19 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
         </ul>
       )}
     </div>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn("h-6 rounded-full border px-2.5 text-xs", active ? "border-accent bg-accent-soft font-medium text-accent-text" : "border-line text-fg-2 hover:bg-hover")}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -138,7 +169,7 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
   const [link, setLink] = useState<string | null>(null);
   const author = ws.lookup.user(issue.createdBy)?.displayName;
   const canDelete = useCan("task:write") || issue.createdBy === ws.me.uid;
-  const meta = [robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
+  const meta = [issue.category ? ISSUE_CATEGORY_LABELS[issue.category] : "", robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
 
   const toggle = () => {
     if (issue.fixed) return run(() => setIssueFixedAction(issue.id, false));
