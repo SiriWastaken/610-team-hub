@@ -127,16 +127,15 @@ describe("gantt layout", () => {
     expect(order([...dragged, d])).toEqual(["C", "A", "D", "B"]);
     expect(buildGantt([...dragged, d], [], "2027-01-03", 14, TODAY).groups[0].bars.map((x) => x.row)).toEqual([1, 2, 3, 4]);
   });
-  it("draws dependency arrows with at most one bend and never back to the left", () => {
+  it("draws dependency connectors as right-angle steps", () => {
     const a = task({ startDate: "2027-01-03", dueDate: "2027-01-05" });
     const later = task({ startDate: "2027-01-07", dueDate: "2027-01-08", dependsOn: [a.id] });
     const overlap = task({ startDate: "2027-01-04", dueDate: "2027-01-09", dependsOn: [a.id] });
     const [from, over, to] = buildGantt([a, later, overlap], [], "2027-01-03", 14, TODAY).groups[0].bars;
-    // Right from the end of A, two rows down (the overlapping task sits between), one curve, then straight down onto the top of the next bar.
-    expect(arrowPath(from, to, 36, 32)).toBe("M107 48 H149 Q153 48 153 52 V103");
-    // Overlapping: a single vertical line from A's bottom into the next bar.
-    expect(arrowPath(from, over, 36, 32)).toMatch(/^M(\d+) \d+ V\d+$/);
-    for (const d of [arrowPath(from, to, 36, 32), arrowPath(from, over, 36, 32)]) expect(d).not.toMatch(/H\d+ V\d+ H/);
+    // After A ends: right from its end, down two rows, right into the start of the next bar.
+    expect(arrowPath(from, to, 36, 32)).toMatch(/^M\d+ 16 H\d+ V80 H\d+$/);
+    // Overlapping: out from the start of A, left of both bars, down, then right into the next bar.
+    expect(arrowPath(from, over, 36, 32)).toMatch(/^M\d+ 16 H\d+ V48 H\d+$/);
   });
   it("draws only tasks an executive marked as critical in red, and counts unfinished tasks waiting on each", () => {
     const design = task({ title: "Design", startDate: "2027-01-03", dueDate: "2027-01-06", critical: true });

@@ -477,9 +477,9 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
 }
 
 /**
- * Finish-to-start arrows from a task to the ones waiting on it, drawn straight (see arrowPath).
- * A dependency that ends on or after its dependent's start is a scheduling conflict and is drawn in red,
- * as are the links of the critical path.
+ * Flowchart-style connectors from a task to the ones waiting on it: thin right-angle steps (see arrowPath),
+ * in the colour of the predecessor's bar. A dependency that ends on or after its dependent's start is a
+ * scheduling conflict and is drawn in red, as are the links of the critical path.
  */
 function Dependencies({
   layout,
@@ -492,32 +492,25 @@ function Dependencies({
   width: number;
   height: number;
 }) {
+  const ws = useWorkspace();
   if (layout.length === 0) return null;
   return (
-    <svg className="pointer-events-none absolute inset-0 z-[2] text-fg-2" width={width} height={height} aria-hidden>
-      <defs>
-        {(["fg", "late"] as const).map((k) => (
-          <marker key={k} id={`dep-arrow-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0 1 9 5 0 9z" fill={k === "late" ? "var(--danger)" : "currentColor"} />
-          </marker>
-        ))}
-      </defs>
+    <svg className="pointer-events-none absolute inset-0 z-[2]" width={width} height={height} aria-hidden>
       {layout.map(({ from, to }) => {
-        // Several arrows into one bar arrive a few pixels apart, so each keeps its own arrowhead.
+        // Several connectors into one bar run a few pixels apart so each stays visible.
         const into = layout.filter((l) => l.to === to);
         const spread = (into.findIndex((l) => l.from === from) - (into.length - 1) / 2) * 5;
         const d = arrowPath(from, to, dayWidth, ROW, spread);
         // Red for a scheduling conflict, and along the critical path.
+        const color = `var(--sub-${ws.lookup.subteam(from.task.subteamId)?.color ?? "slate"})`;
         const late = (from.critical && to.critical) || Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);
         return (
           <path
             key={`${from.task.id}-${to.task.id}`}
             d={d}
             fill="none"
-            stroke={late ? "var(--danger)" : "currentColor"}
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-            markerEnd={`url(#dep-arrow-${late ? "late" : "fg"})`}
+            stroke={late ? "var(--danger)" : color}
+            strokeWidth="1"
           />
         );
       })}
