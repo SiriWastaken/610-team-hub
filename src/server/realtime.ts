@@ -2,7 +2,7 @@ import "server-only";
 import { col } from "./collections";
 
 /** Collections whose changes should refresh open pages. Invitations and audit logs stay out (mentor-only). */
-const WATCHED = ["tasks", "projects", "subteams", "events", "journal", "users", "notifications", "resources", "agendas", "agendaItems", "settings"] as const;
+const WATCHED = ["tasks", "projects", "subteams", "events", "journal", "users", "notifications", "resources", "agendas", "agendaItems", "settings", "issues"] as const;
 export type WatchedCollection = (typeof WATCHED)[number];
 
 type Listener = (collection: WatchedCollection) => void;
