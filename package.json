@@ -17,7 +17,8 @@
     "test:unit": "vitest run tests/unit",
     "test:emulator": "firebase emulators:exec --config firebase.e2e.json --only auth,firestore --project demo-teamhub-test \"vitest run tests/rules tests/integration\"",
     "test:e2e": "playwright test",
-    "setup": "sh scripts/setup-env.sh"
+    "setup": "sh scripts/setup-env.sh",
+    "discord:register": "node --env-file=.env.local scripts/register-discord-commands.mts"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
@@ -31,7 +32,6 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
-    "discord.js": "^14.28.1",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
     "lucide-react": "^1.88.0",

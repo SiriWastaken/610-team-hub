@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <WorkspaceProvider
       value={{
-        me: { uid: profile.uid, displayName: profile.displayName, email: profile.email, photoURL: profile.photoURL, role: profile.role, admin: actor.admin ?? false, discord: { enabled: Boolean(process.env.DISCORD_BOT_TOKEN), linked: profile.discordId !== null } },
+        me: { uid: profile.uid, displayName: profile.displayName, email: profile.email, photoURL: profile.photoURL, role: profile.role, admin: actor.admin ?? false, discord: { enabled: Boolean(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_PUBLIC_KEY), linked: profile.discordId !== null } },
         subteams,
         projects,
         // Only what pickers and labels need; emails stay on the server except on the Admin page.

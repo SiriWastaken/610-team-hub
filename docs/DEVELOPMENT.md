@@ -87,16 +87,25 @@ Team Hub needs only the token. It does not use the scouting bot's interactions e
 
 ### The bot
 
-With `DISCORD_BOT_TOKEN` set, the server connects the bot to Discord's gateway when it starts (`src/server/discord-bot.ts`, started from `src/instrumentation.ts`), so `npm run dev` and `npm start` bring it up and stopping the server takes it down. It needs a long-running server, so it does not start on Vercel; `DISCORD_BOT=off` disables it anywhere. Never run two servers with the same token against the same Firestore, or each post is sent twice.
+The bot has no always-on process, so it runs on Vercel (or any host). It has three parts, all served by the Next.js app:
 
-- `/tasks board [subteam]` and `/tasks due [subteam]`: the open-task summary, and overdue plus due today or tomorrow. The subteam defaults to the one whose channel you are in. No link needed.
-- **Linking.** The Discord button in the sidebar (shown when a bot token is set) gives a one-time code; `/link code:ABC123` in Discord ties that account to the person (`users.discordId`). `/unlink` or the same button undoes it. A linked person can use `/tasks mine`, `/tasks add title [subteam] [due]` and `/tasks done`, which call the same services as the website and so follow the same roles (for example `/tasks done` needs an executive, like ticking a card). The bot pings linked people for assignments and card mentions.
-- Posts to each subteam's channel: a new assignee on a card, an @mention on a card (journal mentions are never posted), and at 8 AM Toronto time a due-soon list that pings the subteam's role if one is set on the subteam (once a day; dates are kept in `settings/discordBot`).
-- **Exec reminder.** Admin, Discord: an exec role ID, an exec channel ID, and a reminder with days, a time, a message and an agenda link. On those days at that time the bot posts the role ping, the next calendar meeting whose title contains the keyword, the message and the link, once a day (and not more than 3 hours late after a restart).
+- **Slash commands** arrive as signed HTTP requests at `POST /api/discord/interactions` (`src/server/discord-interactions.ts`). Each is verified with `DISCORD_PUBLIC_KEY`, acknowledged within Discord's 3 seconds, then answered by editing the "thinking..." message once the work is done.
+- **Posts and pings** go out through Discord's REST API with `DISCORD_BOT_TOKEN`, from the code that makes the change: a new assignee on a card and an @mention on a card are posted to the subteam's channel after the response (`src/server/discord-notify.ts`). Journal mentions are never posted.
+- **Scheduled posts** come from Vercel Cron (`vercel.json`) calling `GET /api/cron/digest` (each subteam's due-soon list, pinging the subteam's role if set) and `GET /api/cron/exec-reminder` (the exec meeting nudge). Both refuse requests without `Authorization: Bearer $CRON_SECRET`, which Vercel sends when `CRON_SECRET` is set. Each posts at most once a day (the date is kept in `settings/discordBot`).
 
-**Use a separate bot application for this.** If the scouting bot has an Interactions Endpoint URL set in the Developer Portal, Discord sends slash commands there and never to the gateway, so `/tasks` would fail. The bot only creates its own `/tasks` command, so it will not remove the scouting bot's commands. In dev the data comes from the emulator, so channel IDs must be set on its subteams too.
+Commands: `/tasks board [subteam]` and `/tasks due [subteam]` (no link needed; the subteam defaults to the one whose channel you are in), `/link`, `/unlink`, and for linked people `/tasks mine`, `/tasks add title [subteam] [due]` and `/tasks done`. Linking: the Discord button in the sidebar (shown when the bot is configured) gives a one-time code for `/link code:ABC123`. The linked commands call the same services as the website, so they follow the same roles (`/tasks done` needs an executive, like ticking a card). Linked people are pinged in the posts above.
 
-Delivery has only been tested with a mocked Discord API; the bot has not been run against Discord.
+**Cron timing.** On Vercel's Hobby plan a cron job runs at most once a day, at some point within the hour it names ([Vercel docs](https://vercel.com/docs/cron-jobs/usage-and-pricing)). `vercel.json` runs the digest at 13:00 UTC (8 or 9 AM Toronto) and the exec reminder at 21:00 UTC (4 or 5 PM Toronto). So on Hobby the reminder's "time" setting in Admin means "not before"; the schedule decides when it posts, and "days" works as set. For exact times, move to Pro and change the exec-reminder schedule (for example `* * * * *`); the job does nothing until the day and time in Admin match.
+
+**Setup.**
+1. Developer Portal, a **separate application** for Team Hub (a bot whose Interactions Endpoint URL points at the scouting dashboard cannot also send commands here). Bot tab: copy the token, enable nothing special. General Information: copy the Application ID and the Public Key.
+2. Invite the bot with the `bot` and `applications.commands` scopes, with View Channel and Send Messages in the subteam channels and the exec channel.
+3. Vercel, Settings, Environment Variables: `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `CRON_SECRET` (any long random string), plus the Firebase variables. Redeploy.
+4. Developer Portal, General Information, **Interactions Endpoint URL**: `https://<your-domain>/api/discord/interactions`. Discord checks it when you save; it only saves once the deployed app answers with the keys above.
+5. Locally, with `DISCORD_BOT_TOKEN` and `DISCORD_APP_ID` (and optionally `DISCORD_GUILD_ID` for one server, instant) in `.env.local`: `npm run discord:register`. Run it again when `src/lib/discord-commands.json` changes.
+6. Team Hub, Admin: set each subteam's channel ID (and role ID), and the Discord section for the exec role, exec channel and reminder.
+
+To try commands from a local server, expose it with a tunnel and put the tunnel URL in the Interactions Endpoint URL, with `DISCORD_PUBLIC_KEY` in `.env.local`. Without `DISCORD_PUBLIC_KEY` the endpoint refuses everything. Slash commands and cron have only been tested with mocked requests, not against Discord or Vercel.
 
 ## Conventions
 

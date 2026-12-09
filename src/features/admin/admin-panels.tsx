@@ -303,7 +303,7 @@ export function DiscordPanel({ settings }: { settings: DiscordSettings }) {
               </div>
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Time" htmlFor="d-time" hint="Team time (Toronto).">
+              <Field label="Time" htmlFor="d-time" hint="Toronto time. It posts the first time the scheduled job runs after this, so it cannot be earlier than the job.">
                 <Input id="d-time" type="time" value={r.time} onChange={(e) => setReminder({ time: e.target.value })} />
               </Field>
               <Field label="Meeting title contains" htmlFor="d-keyword" hint="The next calendar meeting with this in its title is the exec meeting. Leave empty for any meeting.">

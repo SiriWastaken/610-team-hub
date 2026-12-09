@@ -3,6 +3,8 @@ import { checkOff, columnAt, orderBetween, slotIndex } from "@/lib/board";
 import { applyChecklistOp, checklistProgress } from "@/lib/checklists";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { verifyDiscordSignature } from "@/lib/discord-signature";
 import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import { formatReminder, nextExecMeeting, reminderDue } from "@/lib/exec-reminder";
 import type { Project, TeamEvent } from "@/lib/domain";
@@ -363,12 +365,12 @@ describe("exec reminder", () => {
   const meeting = (over: Partial<import("@/lib/domain").TeamEvent>) =>
     ({ id: "e", title: "Exec meeting", description: "", type: "meeting", startDate: "2027-01-14", endDate: "2027-01-14", startTime: "16:30", location: "", subteamId: null, ...over }) as import("@/lib/domain").TeamEvent;
 
-  it("is due on its days, from its time, once, and not long after", () => {
+  it("is due on its days, from its time, and once a day", () => {
     expect(reminderDue(reminder, at(2, 16 * 60), null)).toBe(true);
     expect(reminderDue(reminder, at(2, 16 * 60 - 1), null)).toBe(false);
     expect(reminderDue(reminder, at(3, 16 * 60), null)).toBe(false);
     expect(reminderDue(reminder, at(2, 17 * 60), "2027-01-12")).toBe(false);
-    expect(reminderDue(reminder, at(2, 23 * 60), null)).toBe(false);
+    expect(reminderDue(reminder, at(2, 23 * 60), null)).toBe(true);
     expect(reminderDue({ ...reminder, enabled: false }, at(2, 16 * 60), null)).toBe(false);
   });
   it("finds the next meeting matching the keyword", () => {
@@ -381,5 +383,21 @@ describe("exec reminder", () => {
     const text = formatReminder({ roleId: "123456789012345678", reminder, meeting: meeting({}) });
     expect(text).toBe("<@&123456789012345678>\nNext exec meeting: **Exec meeting**, Thu, Jan 14 at 4:30 PM.\nFill out the agenda.\nhttps://docs.example/agenda");
     expect(formatReminder({ roleId: null, reminder, meeting: undefined })).toContain("no exec meeting on the calendar");
+  });
+});
+
+describe("discord signatures", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const key = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+  const signature = sign(null, Buffer.from('1700000000{"type":1}'), privateKey).toString("hex");
+  it("accepts a genuine signature over timestamp and body", () => {
+    expect(verifyDiscordSignature(key, signature, "1700000000", '{"type":1}')).toBe(true);
+  });
+  it("rejects a changed body, timestamp, key or signature, and garbage", () => {
+    expect(verifyDiscordSignature(key, signature, "1700000000", '{"type":2}')).toBe(false);
+    expect(verifyDiscordSignature(key, signature, "1700000001", '{"type":1}')).toBe(false);
+    expect(verifyDiscordSignature(generateKeyPairSync("ed25519").publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex"), signature, "1700000000", '{"type":1}')).toBe(false);
+    expect(verifyDiscordSignature(key, "zz", "1700000000", '{"type":1}')).toBe(false);
+    expect(verifyDiscordSignature("nope", signature, "1700000000", '{"type":1}')).toBe(false);
   });
 });

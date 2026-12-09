@@ -1,0 +1,43 @@
+[
+  {
+    "name": "tasks",
+    "description": "Team Hub tasks",
+    "options": [
+      {
+        "type": 1,
+        "name": "board",
+        "description": "Open tasks, grouped by urgency",
+        "options": [{ "type": 3, "name": "subteam", "description": "Defaults to this channel's subteam", "autocomplete": true }]
+      },
+      {
+        "type": 1,
+        "name": "due",
+        "description": "Overdue and due today or tomorrow",
+        "options": [{ "type": 3, "name": "subteam", "description": "Defaults to this channel's subteam", "autocomplete": true }]
+      },
+      { "type": 1, "name": "mine", "description": "Your open tasks" },
+      {
+        "type": 1,
+        "name": "add",
+        "description": "Add a task",
+        "options": [
+          { "type": 3, "name": "title", "description": "What needs doing", "required": true, "max_length": 200 },
+          { "type": 3, "name": "subteam", "description": "Defaults to this channel's subteam", "autocomplete": true },
+          { "type": 3, "name": "due", "description": "A date, like friday or jan 9" }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "done",
+        "description": "Mark one of your tasks done",
+        "options": [{ "type": 3, "name": "task", "description": "Your task", "required": true, "autocomplete": true }]
+      }
+    ]
+  },
+  {
+    "name": "link",
+    "description": "Link your Discord account to Team Hub",
+    "options": [{ "type": 3, "name": "code", "description": "The code Team Hub shows you", "required": true }]
+  },
+  { "name": "unlink", "description": "Unlink your Discord account from Team Hub" }
+]

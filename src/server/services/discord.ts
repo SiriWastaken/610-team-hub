@@ -28,14 +28,17 @@ export class DiscordError extends Error {
 /** Longest Discord `retry_after` worth waiting for; same limits as the scouting bot's REST client. */
 const MAX_RETRY_WAIT_MS = 5000;
 
+/** The Discord users and roles a message may ping. Anyone else named in the text is shown but not pinged. */
+export type Ping = { users?: string[]; roles?: string[] };
+
 /** One request with at most one retry (after a short 429 `retry_after`, a 5xx, or a network error). */
-async function post(url: string, headers: Record<string, string>, content: string, fetchImpl: typeof fetch) {
+async function post(url: string, headers: Record<string, string>, content: string, fetchImpl: typeof fetch, ping: Ping = {}) {
   const request = () =>
     fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      // Never ping @everyone or roles from an automated summary.
-      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+      // Never ping @everyone, and only the users and roles named in `ping`.
+      body: JSON.stringify({ content, allowed_mentions: { parse: [], ...ping } }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
   let res = await request();
@@ -90,4 +93,12 @@ export async function sendSubteamSummary(actor: Actor, subteamId: string, fetchI
   const batch = db().batch();
   audit(batch, actor, "discord.send", "subteam", subteamId, `Sent ${subteam.get("name")} task summary to Discord`);
   await batch.commit();
+}
+
+/** Posts to a channel as the bot, split under the length limit. No-op without a bot token or channel. Throws DiscordError. */
+export async function sendToChannel(channelId: string | null, text: string, ping: Ping = {}, fetchImpl: typeof fetch = fetch): Promise<void> {
+  const token = process.env.DISCORD_BOT_TOKEN;
+  if (!token || !channelId || !text) return;
+  for (const [n, part] of splitForDiscord(text).entries())
+    await post(`${DISCORD_API}/channels/${channelId}/messages`, { Authorization: `Bot ${token}` }, part, fetchImpl, n === 0 ? ping : {});
 }

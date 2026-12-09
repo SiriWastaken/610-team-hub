@@ -7,6 +7,7 @@ import { attachmentInput, checklistOp, commentInput, ganttOrderInput, parse, tas
 import { col, toTask } from "../collections";
 import { db } from "../firebase-admin";
 import { audit, NotFoundError, now } from "./common";
+import { discordAssigned, discordMentioned } from "../discord-notify";
 import { notifyMentioned } from "./notifications";
 import { mentionedUsers } from "@/lib/mentions";
 
@@ -63,7 +64,9 @@ export async function createTask(actor: Actor, raw: unknown): Promise<Task> {
     updatedAt: now(),
     completedAt: input.status === "completed" ? now() : null,
   });
-  return toTask(await ref.get());
+  const created = toTask(await ref.get());
+  discordAssigned(actor, created, created.assigneeIds);
+  return created;
 }
 
 const EDITABLE = Object.keys(taskFields.shape) as (keyof TaskInput)[];
@@ -77,6 +80,8 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
   if (typeof raw !== "object" || raw === null) throw new ValidationError("Nothing to update", {});
   const patch = Object.fromEntries(Object.entries(raw).filter(([k, v]) => EDITABLE.includes(k as keyof TaskInput) && v !== undefined));
   const ref = col("tasks").doc(taskId);
+  let mentioned: string[] = [];
+  let assigned: string[] = [];
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new NotFoundError("Task");
@@ -89,6 +94,8 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
     const added = "description" in changes ? mentionedUsers(merged.description).filter((uid) => !before.has(uid)) : [];
     const notify = await notifyMentioned(tx, actor, added, { kind: "task", taskId, taskTitle: merged.title });
     notify();
+    mentioned = added;
+    assigned = "assigneeIds" in changes ? merged.assigneeIds.filter((id) => !current.assigneeIds.includes(id)) : [];
     tx.update(ref, {
       ...changes,
       ...("assigneeIds" in changes ? { assigneeId: FieldValue.delete() } : {}),
@@ -97,7 +104,10 @@ export async function updateTask(actor: Actor, taskId: string, raw: unknown): Pr
       updatedAt: now(),
     });
   });
-  return toTask(await ref.get());
+  const updated = toTask(await ref.get());
+  discordAssigned(actor, updated, assigned);
+  discordMentioned(actor, taskId, mentioned);
+  return updated;
 }
 
 /** Puts the caller on the card. Members can do this; taking people off needs task:write. */
@@ -176,15 +186,17 @@ export async function addComment(actor: Actor, taskId: string, raw: unknown): Pr
   assertCan(actor.role, "comment:write", actor.admin);
   const { body } = parse(commentInput, raw);
   const task = col("tasks").doc(taskId);
+  const mentioned = mentionedUsers(body);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(task);
     if (!snap.exists) throw new NotFoundError("Task");
-    const notify = await notifyMentioned(tx, actor, mentionedUsers(body), { kind: "task", taskId, taskTitle: String(snap.get("title") ?? "") });
+    const notify = await notifyMentioned(tx, actor, mentioned, { kind: "task", taskId, taskTitle: String(snap.get("title") ?? "") });
     notify();
     tx.set(comments(taskId).doc(), { authorId: actor.uid, body, createdAt: now() });
     // The count wakes open cards through live updates; updatedAt stays for real edits.
     tx.update(task, { commentCount: FieldValue.increment(1) });
   });
+  discordMentioned(actor, taskId, mentioned);
 }
 
 export async function deleteComment(actor: Actor, taskId: string, commentId: string): Promise<void> {

@@ -2,14 +2,11 @@ import { formatDate } from "./dates";
 import { formatTime } from "./agenda";
 import type { DateString, ExecReminder, TeamEvent } from "./domain";
 
-/** How long after its time a reminder may still go out, so a late restart does not post it at midnight. */
-const GRACE_MINUTES = 180;
-
-/** Whether the reminder should be posted now: one of its days, at or after its time, and not already sent today. */
+/** Whether the reminder should be posted now: one of its days, not before its time, and not already sent today. */
 export function reminderDue(r: ExecReminder, now: { date: DateString; weekday: number; minutes: number }, lastSent: DateString | null): boolean {
   const [h, m] = r.time.split(":").map(Number);
   const at = h * 60 + m;
-  return r.enabled && r.days.includes(now.weekday) && lastSent !== now.date && now.minutes >= at && now.minutes < at + GRACE_MINUTES;
+  return r.enabled && r.days.includes(now.weekday) && lastSent !== now.date && now.minutes >= at;
 }
 
 /** The next meeting (today or later) whose title contains the keyword; any meeting when the keyword is empty. */
