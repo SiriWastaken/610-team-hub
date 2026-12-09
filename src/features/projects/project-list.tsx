@@ -46,7 +46,9 @@ export function ProjectList() {
               <li key={project.id} className="group flex items-center gap-4 border-b border-line px-3 py-3 last:border-b-0 md:px-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium">{project.name}</span>
+                    <Link href={`/projects/${project.id}`} className="truncate text-sm font-medium hover:underline">
+                      {project.name}
+                    </Link>
                     {sub && (
                       <span className="hidden items-center gap-1.5 text-xs text-fg-3 sm:flex">
                         <SubteamDot color={sub.color} />
@@ -68,7 +70,7 @@ export function ProjectList() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <Link href={`/timeline#project-${project.id}`} className={buttonClass("ghost", "icon")} aria-label={`${project.name} timeline`} title="Timeline">
+                  <Link href={`/timeline?project=${project.id}`} className={buttonClass("ghost", "icon")} aria-label={`${project.name} timeline`} title="Timeline">
                     <ChartGantt />
                   </Link>
                   {canEdit && (

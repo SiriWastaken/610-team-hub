@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
@@ -35,10 +36,14 @@ export function TimelineView() {
   const ws = useWorkspace();
   const { openTask, newTask } = useTaskDialog();
   const canCreate = useCan("task:create");
+  const params = useSearchParams();
   const [zoom, setZoom] = useState<Zoom>("weeks");
   const [from, setFrom] = useState(() => addDays(startOfWeek(ws.today), -7));
   const [subteam, setSubteam] = useState("all");
-  const [project, setProject] = useState("all");
+  const [project, setProject] = useState(() => {
+    const id = params.get("project");
+    return id && ws.projects.some((p) => p.id === id) ? id : "all";
+  });
   const [byPhase, setByPhase] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const phases = ws.phases;
