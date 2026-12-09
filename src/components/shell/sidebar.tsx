@@ -12,6 +12,7 @@ import {
   Search,
   Shield,
   Sun,
+  Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,6 +32,7 @@ export const NAV = [
   { href: "/timeline", label: "Timeline", icon: ChartGantt },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/journal", label: "Journal", icon: NotebookPen },
+  { href: "/issues", label: "Issues", icon: Wrench },
 ] as const;
 
 function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {

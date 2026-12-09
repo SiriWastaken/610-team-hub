@@ -1,0 +1,71 @@
+import "server-only";
+import type { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
+import type { Actor } from "@/lib/domain";
+import { issueConvertInput, issueInput, type Issue } from "@/lib/issues";
+import { can, ForbiddenError } from "@/lib/permissions";
+import { idInput, parse } from "@/lib/validation";
+import { col } from "../collections";
+import { NotFoundError, now } from "./common";
+import { createTask } from "./tasks";
+
+function toIssue(s: DocumentSnapshot<DocumentData>): Issue {
+  const d = s.data() ?? {};
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    id: s.id,
+    text: str(d.text),
+    robotId: str(d.robotId) || null,
+    match: str(d.match),
+    fixed: d.fixed === true,
+    taskId: str(d.taskId) || null,
+    createdBy: str(d.createdBy),
+    createdAt: typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : 0,
+  };
+}
+
+/** Newest first; a robot log stays small, so no paging. */
+export async function listIssues(_actor: Actor): Promise<Issue[]> {
+  return (await col("issues").orderBy("createdAt", "desc").limit(500).get()).docs.map(toIssue);
+}
+
+/** Anyone on the team can log an issue: it must take seconds. */
+export async function logIssue(actor: Actor, raw: unknown): Promise<void> {
+  const input = parse(issueInput, raw);
+  await col("issues").add({ ...input, fixed: false, taskId: null, createdBy: actor.uid, createdAt: now() });
+}
+
+export async function setIssueFixed(_actor: Actor, issueId: string, fixed: boolean): Promise<void> {
+  const ref = col("issues").doc(parse(idInput, issueId));
+  if (!(await ref.get()).exists) throw new NotFoundError("Issue");
+  await ref.update({ fixed });
+}
+
+/** The person who logged it, or an executive, can remove it. */
+export async function deleteIssue(actor: Actor, issueId: string): Promise<void> {
+  const ref = col("issues").doc(parse(idInput, issueId));
+  const snap = await ref.get();
+  if (!snap.exists) throw new NotFoundError("Issue");
+  if (snap.get("createdBy") !== actor.uid && !can(actor.role, "task:write", actor.admin)) {
+    throw new ForbiddenError("Only the person who logged this, or an executive, can delete it.");
+  }
+  await ref.delete();
+}
+
+/** Creates a task from the issue and links the two. Converting twice returns the existing task. */
+export async function convertIssueToTask(actor: Actor, raw: unknown): Promise<string> {
+  const { issueId, subteamId } = parse(issueConvertInput, raw);
+  const ref = col("issues").doc(issueId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new NotFoundError("Issue");
+  const issue = toIssue(snap);
+  if (issue.taskId) return issue.taskId;
+  const robot = issue.robotId ? (await col("resources").doc(issue.robotId).get()).get("name") : null;
+  const context = [robot, issue.match].filter(Boolean).join(", ");
+  const task = await createTask(actor, {
+    title: issue.text.slice(0, 200),
+    description: `Robot issue${context ? ` (${context})` : ""}: ${issue.text}`,
+    subteamId,
+  });
+  await ref.update({ taskId: task.id });
+  return task.id;
+}

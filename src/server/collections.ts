@@ -32,6 +32,7 @@ export const COLLECTIONS = {
   resources: "resources",
   agendas: "agendas",
   agendaItems: "agendaItems",
+  issues: "issues",
 } as const;
 
 export const col = (name: keyof typeof COLLECTIONS) => db().collection(COLLECTIONS[name]);
