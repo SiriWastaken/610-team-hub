@@ -9,6 +9,7 @@ import {
   toAgendaDay,
   toAgendaItem,
   toAudit,
+  toDiscordSettings,
   toEvent,
   toInvitation,
   toJournal,
@@ -41,6 +42,8 @@ export const listUsers = cache(async (_actor: Actor) => {
 });
 
 export const getPhases = cache(async (_actor: Actor) => toPhases((await col("settings").doc("app").get()).get("phases")));
+
+export const getDiscordSettings = cache(async (_actor: Actor) => toDiscordSettings((await col("settings").doc("app").get()).get("discord")));
 
 export const listProjects = cache(async (_actor: Actor) => {
   const snap = await col("projects").orderBy("name").get();

@@ -4,6 +4,7 @@ import { applyChecklistOp, checklistProgress } from "@/lib/checklists";
 import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
+import { formatReminder, nextExecMeeting, reminderDue } from "@/lib/exec-reminder";
 import type { Project, TeamEvent } from "@/lib/domain";
 import { arrowPath, barLabel, buildGantt, fitRange, moveTo, withGanttOrder } from "@/lib/gantt";
 import { buildOverview } from "@/lib/overview";
@@ -353,5 +354,32 @@ describe("timeline phases", () => {
     expect(can("executive", "settings:manage")).toBe(false);
     expect(can("mentor", "settings:manage")).toBe(true);
     expect(can("member", "settings:manage", true)).toBe(true);
+  });
+});
+
+describe("exec reminder", () => {
+  const reminder = { enabled: true, days: [2], time: "16:00", message: "Fill out the agenda.", agendaUrl: "https://docs.example/agenda", keyword: "exec" };
+  const at = (weekday: number, minutes: number, date = "2027-01-12") => ({ date, weekday, minutes });
+  const meeting = (over: Partial<import("@/lib/domain").TeamEvent>) =>
+    ({ id: "e", title: "Exec meeting", description: "", type: "meeting", startDate: "2027-01-14", endDate: "2027-01-14", startTime: "16:30", location: "", subteamId: null, ...over }) as import("@/lib/domain").TeamEvent;
+
+  it("is due on its days, from its time, once, and not long after", () => {
+    expect(reminderDue(reminder, at(2, 16 * 60), null)).toBe(true);
+    expect(reminderDue(reminder, at(2, 16 * 60 - 1), null)).toBe(false);
+    expect(reminderDue(reminder, at(3, 16 * 60), null)).toBe(false);
+    expect(reminderDue(reminder, at(2, 17 * 60), "2027-01-12")).toBe(false);
+    expect(reminderDue(reminder, at(2, 23 * 60), null)).toBe(false);
+    expect(reminderDue({ ...reminder, enabled: false }, at(2, 16 * 60), null)).toBe(false);
+  });
+  it("finds the next meeting matching the keyword", () => {
+    const events = [meeting({ id: "a", title: "Build day", startDate: "2027-01-13", endDate: "2027-01-13" }), meeting({ id: "b", startDate: "2027-01-21", endDate: "2027-01-21" }), meeting({ id: "c" })];
+    expect(nextExecMeeting(events, "2027-01-12", "exec")?.id).toBe("c");
+    expect(nextExecMeeting(events, "2027-01-12", "")?.id).toBe("a");
+    expect(nextExecMeeting(events, "2027-02-01", "exec")).toBeUndefined();
+  });
+  it("posts the ping, the meeting, the message and the agenda link", () => {
+    const text = formatReminder({ roleId: "123456789012345678", reminder, meeting: meeting({}) });
+    expect(text).toBe("<@&123456789012345678>\nNext exec meeting: **Exec meeting**, Thu, Jan 14 at 4:30 PM.\nFill out the agenda.\nhttps://docs.example/agenda");
+    expect(formatReminder({ roleId: null, reminder, meeting: undefined })).toContain("no exec meeting on the calendar");
   });
 });

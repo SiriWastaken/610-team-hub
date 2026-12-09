@@ -25,6 +25,13 @@ export function todayIn(timeZone: string = TEAM_TIME_ZONE, now: Date = new Date(
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Minutes since midnight, in the team's time zone. */
+export function minutesIntoDay(timeZone: string = TEAM_TIME_ZONE, now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return get("hour") * 60 + get("minute");
+}
+
 export function addDays(date: DateString, days: number): DateString {
   const d = toUTCDate(date);
   d.setUTCDate(d.getUTCDate() + days);

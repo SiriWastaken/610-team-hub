@@ -20,6 +20,7 @@ import { useEffect, useTransition, type ReactNode } from "react";
 import { setThemeAction } from "@/app/actions";
 import { cn } from "@/components/ui/cn";
 import { Avatar, Logo, SubteamDot } from "@/components/ui/icons";
+import { DiscordLinkButton } from "@/features/discord/link-dialog";
 import { APP_VERSION } from "@/lib/version";
 import { Kbd } from "@/components/ui/misc";
 import { ROLE_LABELS } from "@/lib/domain";
@@ -146,6 +147,7 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
             </p>
             <p className="text-xs text-fg-3">{ROLE_LABELS[me.role]}</p>
           </div>
+          <DiscordLinkButton />
           <ThemeButtons onPick={(t) => startTransition(() => setThemeAction(t))} />
           <button
             type="button"

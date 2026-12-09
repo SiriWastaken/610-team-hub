@@ -34,6 +34,7 @@ Document ID is the lowercased email. Sign-in creates the user profile from the i
 | name, description | string | |
 | color | `green` \| `blue` \| `amber` \| `violet` \| `rose` \| `teal` \| `orange` \| `slate` | maps to `--sub-*` CSS variables |
 | discordChannelId | string or null | Discord channel for bot delivery |
+| discordRoleId | string or null | Discord role the bot pings for the subteam |
 | order | number | sidebar order |
 
 Deleting a subteam (mentor only, requires typing its name) deletes its tasks.
@@ -120,8 +121,11 @@ An @mention of a person. `uid` (who was mentioned), `kind` (`journal` or `task`;
 Written in the same batch as the change it records, for destructive and administrative actions: task and project deletion, subteam changes, role, user and invitation changes, and Discord sends. `action` (for example `task.delete`, `user.role`), `actorId`, `actorName`, `targetType`, `targetId`, `summary`, `createdAt`. Readable by mentors only.
 
 ### `settings/app`
-Created by the seed script. Team-wide settings. `phases`: array of `{ id, name, startDate, endDate, color }`, the season phases drawn on the timeline (admins and mentors edit them on the Admin page).
+Created by the seed script. Team-wide settings. `discord`: `{ execRoleId, execChannelId, reminder: { enabled, days, time, message, agendaUrl, keyword } }`, for the bot (see DEVELOPMENT.md). `phases`: array of `{ id, name, startDate, endDate, color }`, the season phases drawn on the timeline (admins and mentors edit them on the Admin page).
 
 ## Rules
 
 `firestore.rules` denies all client writes. Active users can read `users`, `subteams`, `projects`, `tasks`, `events`, `settings`, `resources` and `agendas`, the `journal` entries shared with their role, and `agendaItems` on published days (executives and mentors also on draft days); comments have no client access at all, they are read through the server; each person can read their own `notifications`; mentors can also read `invitations` and `auditLogs`. The app itself does not rely on these rules (the Admin SDK bypasses them); they protect the data if someone uses the Firebase client SDK directly. Covered by `tests/rules/`.
+
+### `discordLinks/{code}`
+One-time codes for linking a Discord account: `uid`, `expiresAt` (10 minutes). Deleted when used. Server-only. A user document may also carry `discordId`, set by `/link`.

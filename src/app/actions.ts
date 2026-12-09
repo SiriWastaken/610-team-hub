@@ -12,7 +12,8 @@ import { createJournalEntry, deleteJournalEntry, moveJournalEntries, updateJourn
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
 import { createResource, renameResource, setResourceArchived } from "@/server/services/resources";
-import { savePhases } from "@/server/services/settings";
+import { createLinkCode, unlinkDiscord } from "@/server/services/discord-link";
+import { saveDiscordSettings, savePhases } from "@/server/services/settings";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import {
   addAttachment,
@@ -72,6 +73,9 @@ export const createJournalAction = async (input: unknown) => runAction((a) => cr
 export const updateJournalAction = async (id: string, input: unknown) =>
   runAction((a) => updateJournalEntry(a, id, input), { refresh: false });
 export const moveJournalAction = async (ids: string[], folder: string) => runAction((a) => moveJournalEntries(a, { ids, folder }));
+export const saveDiscordSettingsAction = async (input: unknown) => runAction((a) => saveDiscordSettings(a, input));
+export const createDiscordLinkCodeAction = async () => runAction((a) => createLinkCode(a), { refresh: false });
+export const unlinkDiscordAction = async () => runAction((a) => unlinkDiscord(a.uid));
 export const savePhasesAction = async (input: unknown) => runAction((a) => savePhases(a, input));
 export const deleteJournalAction = async (id: string) => runAction((a) => deleteJournalEntry(a, id));
 export const markMentionsReadAction = async (entryId: string) => runAction((a) => markMentionsRead(a, entryId));

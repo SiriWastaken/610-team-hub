@@ -64,6 +64,8 @@ export interface UserProfile {
   disabled: boolean;
   createdAt: number;
   lastLoginAt: number | null;
+  /** The linked Discord account. Stays on the server. */
+  discordId: string | null;
 }
 
 export interface Subteam {
@@ -72,9 +74,32 @@ export interface Subteam {
   description: string;
   color: SubteamColor;
   discordChannelId: string | null;
+  /** The Discord role to ping for the whole subteam. */
+  discordRoleId: string | null;
   order: number;
   createdAt: number;
   updatedAt: number;
+}
+
+/** The bot's weekly nudge to the executives about their next meeting. */
+export interface ExecReminder {
+  enabled: boolean;
+  /** Days of the week it is posted, 0 for Sunday. */
+  days: number[];
+  /** "HH:MM" in team time. */
+  time: string;
+  /** Added under the meeting line, for example a request to fill out the agenda. */
+  message: string;
+  /** The agenda document, linked at the end. */
+  agendaUrl: string;
+  /** The next calendar meeting whose title contains this is "the exec meeting". Empty: the next meeting of any kind. */
+  keyword: string;
+}
+
+export interface DiscordSettings {
+  execRoleId: string | null;
+  execChannelId: string | null;
+  reminder: ExecReminder;
 }
 
 /** A named stretch of the season (build season, prototyping, ...) drawn on the timeline. Set by admins. */

@@ -141,6 +141,24 @@ export type JournalInput = z.infer<typeof journalInput>;
 /** An autosave carries the version it started from, so the server can merge in anyone else's edits. */
 export const journalUpdate = journalInput.extend({ base: journalInput.optional() });
 
+/** A Discord role, channel or user ID; empty means not set. */
+const discordId = z
+  .union([z.string().trim().regex(/^\d{15,25}$/, "Discord IDs are 15 to 25 digits"), z.literal(""), z.null()])
+  .transform((v) => (v ? v : null));
+
+export const discordSettingsInput = z.object({
+  execRoleId: discordId.default(null),
+  execChannelId: discordId.default(null),
+  reminder: z.object({
+    enabled: z.boolean(),
+    days: z.array(z.number().int().min(0).max(6)).max(7),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 16:00"),
+    message: text(1000),
+    agendaUrl: z.union([z.url("Enter a full link, starting with https://"), z.literal("")]),
+    keyword: text(40),
+  }),
+});
+
 export const subteamInput = z.object({
   name: required("Name", 60),
   description: text(500).default(""),
@@ -149,6 +167,7 @@ export const subteamInput = z.object({
     .union([z.string().trim().regex(/^\d{15,25}$/, "Discord channel IDs are 15 to 25 digits"), z.literal(""), z.null()])
     .transform((v) => (v ? v : null))
     .default(null),
+  discordRoleId: discordId.default(null),
 });
 export type SubteamInput = z.infer<typeof subteamInput>;
 

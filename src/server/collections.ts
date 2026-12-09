@@ -4,6 +4,7 @@ import type {
   AgendaDay,
   AgendaItem,
   AuditLogEntry,
+  DiscordSettings,
   Invitation,
   JournalEntry,
   Mention,
@@ -29,6 +30,7 @@ export const COLLECTIONS = {
   auditLogs: "auditLogs",
   notifications: "notifications",
   settings: "settings",
+  discordLinks: "discordLinks",
   resources: "resources",
   agendas: "agendas",
   agendaItems: "agendaItems",
@@ -60,6 +62,7 @@ export function toUser(s: Snap): UserProfile {
     disabled: d.disabled === true,
     createdAt: ms(d.createdAt),
     lastLoginAt: msOrNull(d.lastLoginAt),
+    discordId: strOrNull(d.discordId),
   };
 }
 
@@ -71,9 +74,35 @@ export function toSubteam(s: Snap): Subteam {
     description: str(d.description),
     color: d.color ?? "slate",
     discordChannelId: strOrNull(d.discordChannelId),
+    discordRoleId: strOrNull(d.discordRoleId),
     order: typeof d.order === "number" ? d.order : 0,
     createdAt: ms(d.createdAt),
     updatedAt: ms(d.updatedAt),
+  };
+}
+
+export const DEFAULT_DISCORD: DiscordSettings = {
+  execRoleId: null,
+  execChannelId: null,
+  reminder: { enabled: false, days: [], time: "16:00", message: "Please fill out the agenda before the meeting.", agendaUrl: "", keyword: "exec" },
+};
+
+/** `settings/app.discord`, with defaults for anything not saved yet. */
+export function toDiscordSettings(value: unknown): DiscordSettings {
+  const d = (value ?? {}) as Partial<DiscordSettings>;
+  const r: Partial<DiscordSettings["reminder"]> = d.reminder ?? {};
+  const base = DEFAULT_DISCORD.reminder;
+  return {
+    execRoleId: strOrNull(d.execRoleId),
+    execChannelId: strOrNull(d.execChannelId),
+    reminder: {
+      enabled: r.enabled === true,
+      days: Array.isArray(r.days) ? r.days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6) : base.days,
+      time: str(r.time, base.time),
+      message: str(r.message, base.message),
+      agendaUrl: str(r.agendaUrl),
+      keyword: str(r.keyword, base.keyword),
+    },
   };
 }
 

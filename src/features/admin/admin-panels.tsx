@@ -8,6 +8,7 @@ import {
   deleteSubteamAction,
   deleteUserAction,
   inviteAction,
+  saveDiscordSettingsAction,
   savePhasesAction,
   renameUserAction,
   revokeInviteAction,
@@ -30,6 +31,7 @@ import {
   SUBTEAM_COLORS,
   type ActionResult,
   type AuditLogEntry,
+  type DiscordSettings,
   type Invitation,
   type Phase,
   type Role,
@@ -249,6 +251,81 @@ export function SubteamsPanel() {
   );
 }
 
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** The exec role and chat, and the bot's scheduled nudge about the next exec meeting. */
+export function DiscordPanel({ settings }: { settings: DiscordSettings }) {
+  const { pending, run } = useRun();
+  const [d, setD] = useState(settings);
+  const setReminder = (patch: Partial<DiscordSettings["reminder"]>) => setD({ ...d, reminder: { ...d.reminder, ...patch } });
+  const r = d.reminder;
+  return (
+    <section id="discord">
+      <SectionHeading>Discord</SectionHeading>
+      <form
+        className="flex flex-col gap-3 py-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => saveDiscordSettingsAction(d), "Discord settings saved");
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Exec role ID" htmlFor="d-role" hint="The role the bot pings for exec reminders. Each subteam's role goes on the subteam.">
+            <Input id="d-role" inputMode="numeric" value={d.execRoleId ?? ""} onChange={(e) => setD({ ...d, execRoleId: e.target.value })} />
+          </Field>
+          <Field label="Exec channel ID" htmlFor="d-channel" hint="Where the reminder is posted.">
+            <Input id="d-channel" inputMode="numeric" value={d.execChannelId ?? ""} onChange={(e) => setD({ ...d, execChannelId: e.target.value })} />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={r.enabled} onChange={(e) => setReminder({ enabled: e.target.checked })} />
+          Remind execs about the next exec meeting
+        </label>
+        {r.enabled && (
+          <>
+            <fieldset>
+              <legend className="mb-1.5 text-xs font-medium text-fg-2">Days</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAY_NAMES.map((name, day) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={r.days.includes(day)}
+                    onClick={() => setReminder({ days: r.days.includes(day) ? r.days.filter((x) => x !== day) : [...r.days, day].sort() })}
+                    className={cn(
+                      "h-7 rounded-md border px-2.5 text-sm",
+                      r.days.includes(day) ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong text-fg-2 hover:bg-hover",
+                    )}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Time" htmlFor="d-time" hint="Team time (Toronto).">
+                <Input id="d-time" type="time" value={r.time} onChange={(e) => setReminder({ time: e.target.value })} />
+              </Field>
+              <Field label="Meeting title contains" htmlFor="d-keyword" hint="The next calendar meeting with this in its title is the exec meeting. Leave empty for any meeting.">
+                <Input id="d-keyword" value={r.keyword} onChange={(e) => setReminder({ keyword: e.target.value })} />
+              </Field>
+            </div>
+            <Field label="Message" htmlFor="d-message" hint="Posted under the meeting's date and time.">
+              <Textarea id="d-message" rows={2} value={r.message} onChange={(e) => setReminder({ message: e.target.value })} />
+            </Field>
+            <Field label="Agenda link" htmlFor="d-agenda">
+              <Input id="d-agenda" type="url" placeholder="https://docs.google.com/..." value={r.agendaUrl} onChange={(e) => setReminder({ agendaUrl: e.target.value })} />
+            </Field>
+          </>
+        )}
+        <Button type="submit" variant="primary" className="self-start" disabled={pending}>
+          Save
+        </Button>
+      </form>
+    </section>
+  );
+}
+
 /** Named stretches of the season. They show as colored bands on the timeline, which can also group by them. */
 export function PhasesPanel() {
   const { phases } = useWorkspace();
@@ -370,6 +447,7 @@ function SubteamDialog({ subteam, onClose }: { subteam: Subteam | null; onClose:
     description: subteam?.description ?? "",
     color: subteam?.color ?? ("green" as SubteamColor),
     discordChannelId: subteam?.discordChannelId ?? "",
+    discordRoleId: subteam?.discordRoleId ?? "",
   });
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -429,6 +507,9 @@ function SubteamDialog({ subteam, onClose }: { subteam: Subteam | null; onClose:
           hint="Optional. In Discord, enable Developer Mode, right-click the channel, and choose Copy Channel ID."
         >
           <Input id="s-discord" inputMode="numeric" value={d.discordChannelId} onChange={(e) => setD({ ...d, discordChannelId: e.target.value })} />
+        </Field>
+        <Field label="Discord role ID" htmlFor="s-role" error={errors.discordRoleId} hint="Optional. The bot pings this role in the daily due-soon post. Right-click the role in Server Settings, Copy Role ID.">
+          <Input id="s-role" inputMode="numeric" value={d.discordRoleId} onChange={(e) => setD({ ...d, discordRoleId: e.target.value })} />
         </Field>
       </form>
     </Dialog>

@@ -5,7 +5,11 @@ import type { Mention, Phase, Project, Role, Subteam, Task, UserProfile } from "
 import { can, type Permission } from "@/lib/permissions";
 
 export interface Workspace {
-  me: Pick<UserProfile, "uid" | "displayName" | "email" | "photoURL" | "role"> & { admin: boolean };
+  me: Pick<UserProfile, "uid" | "displayName" | "email" | "photoURL" | "role"> & {
+    admin: boolean;
+    /** Whether the bot is set up, and whether this person has linked their Discord account. */
+    discord: { enabled: boolean; linked: boolean };
+  };
   subteams: Subteam[];
   projects: Project[];
   users: Pick<UserProfile, "uid" | "displayName" | "photoURL" | "role" | "disabled">[];

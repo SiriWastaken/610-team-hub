@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Actor } from "@/lib/domain";
 import { assertCan } from "@/lib/permissions";
-import { parse, phasesInput } from "@/lib/validation";
+import { discordSettingsInput, parse, phasesInput } from "@/lib/validation";
 import { col } from "../collections";
 import { db } from "../firebase-admin";
 import { audit } from "./common";
@@ -14,5 +14,15 @@ export async function savePhases(actor: Actor, raw: unknown): Promise<void> {
   const batch = db().batch();
   batch.set(col("settings").doc("app"), { phases }, { merge: true });
   audit(batch, actor, "settings.phases", "settings", "app", `Saved ${phases.length} season phases`);
+  await batch.commit();
+}
+
+/** The bot's exec role, exec channel and meeting reminder. */
+export async function saveDiscordSettings(actor: Actor, raw: unknown): Promise<void> {
+  assertCan(actor.role, "settings:manage", actor.admin);
+  const discord = parse(discordSettingsInput, raw);
+  const batch = db().batch();
+  batch.set(col("settings").doc("app"), { discord }, { merge: true });
+  audit(batch, actor, "settings.discord", "settings", "app", "Saved Discord settings");
   await batch.commit();
 }
