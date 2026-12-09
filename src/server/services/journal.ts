@@ -4,7 +4,7 @@ import { normalizeMarkdown } from "@/features/journal/schema";
 import { mentionedUsers } from "@/lib/mentions";
 import { mergeField, mergeText } from "@/lib/merge";
 import { assertCan, canSee, ForbiddenError } from "@/lib/permissions";
-import { journalInput, journalUpdate, parse } from "@/lib/validation";
+import { journalInput, journalMoveInput, journalUpdate, parse } from "@/lib/validation";
 import { col, toJournal } from "../collections";
 import { db } from "../firebase-admin";
 import { NotFoundError, now } from "./common";
@@ -62,6 +62,16 @@ export async function updateJournalEntry(actor: Actor, entryId: string, raw: unk
   });
   const { date, title, body, folder, visibleTo, updatedAt } = toJournal(await ref.get());
   return { date, title, body, folder, visibleTo, updatedAt };
+}
+
+/** Puts entries in a folder ("" takes them out). Entries this person cannot see are left alone. */
+export async function moveJournalEntries(actor: Actor, raw: unknown): Promise<void> {
+  assertCan(actor.role, "journal:write", actor.admin);
+  const { ids, folder } = parse(journalMoveInput, raw);
+  const snaps = await db().getAll(...ids.map((id) => col("journal").doc(id)));
+  const batch = db().batch();
+  for (const s of snaps) if (s.exists && canSee(actor.role, toJournal(s).visibleTo, actor.admin)) batch.update(s.ref, { folder });
+  await batch.commit();
 }
 
 export async function deleteJournalEntry(actor: Actor, entryId: string): Promise<void> {
