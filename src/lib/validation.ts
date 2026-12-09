@@ -152,6 +152,22 @@ export const subteamInput = z.object({
 });
 export type SubteamInput = z.infer<typeof subteamInput>;
 
+export const phasesInput = z
+  .array(
+    z
+      .object({
+        id: z.union([id, z.literal("")]).default(""),
+        name: required("Name", 40),
+        startDate: dateString,
+        endDate: dateString,
+        color: z.enum(SUBTEAM_COLORS),
+      })
+      .refine((p) => p.startDate <= p.endDate, { message: "The end is before the start", path: ["endDate"] }),
+  )
+  .max(20, "Use 20 phases or fewer");
+
+export const journalMoveInput = z.object({ ids: z.array(id).min(1).max(200), folder: text(60) });
+
 export const invitationInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address")),
   role: z.enum(ROLES),

@@ -8,10 +8,11 @@ import { runAction } from "@/server/action";
 import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
 import { createAgendaItem, deleteAgendaItem, setAgendaStatus, updateAgendaItem } from "@/server/services/agenda";
 import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
-import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
+import { createJournalEntry, deleteJournalEntry, moveJournalEntries, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject, setProjectArchived, updateProject } from "@/server/services/projects";
 import { createResource, renameResource, setResourceArchived } from "@/server/services/resources";
+import { savePhases } from "@/server/services/settings";
 import { createSubteam, deleteSubteam, updateSubteam } from "@/server/services/subteams";
 import {
   addAttachment,
@@ -70,6 +71,8 @@ export const createJournalAction = async (input: unknown) => runAction((a) => cr
 // Autosave runs every few seconds while typing; the editor refreshes the entry list itself when needed.
 export const updateJournalAction = async (id: string, input: unknown) =>
   runAction((a) => updateJournalEntry(a, id, input), { refresh: false });
+export const moveJournalAction = async (ids: string[], folder: string) => runAction((a) => moveJournalEntries(a, { ids, folder }));
+export const savePhasesAction = async (input: unknown) => runAction((a) => savePhases(a, input));
 export const deleteJournalAction = async (id: string) => runAction((a) => deleteJournalEntry(a, id));
 export const markMentionsReadAction = async (entryId: string) => runAction((a) => markMentionsRead(a, entryId));
 export const markTaskMentionsReadAction = async (taskId: string) => runAction((a) => markMentionsRead(a, taskId, "taskId"));

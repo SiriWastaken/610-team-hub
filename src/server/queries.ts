@@ -13,6 +13,7 @@ import {
   toInvitation,
   toJournal,
   toMention,
+  toPhases,
   toProject,
   toResource,
   toSubteam,
@@ -38,6 +39,8 @@ export const listUsers = cache(async (_actor: Actor) => {
   const snap = await col("users").orderBy("displayName").get();
   return snap.docs.map(toUser);
 });
+
+export const getPhases = cache(async (_actor: Actor) => toPhases((await col("settings").doc("app").get()).get("phases")));
 
 export const listProjects = cache(async (_actor: Actor) => {
   const snap = await col("projects").orderBy("name").get();

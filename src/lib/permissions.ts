@@ -23,6 +23,7 @@ const REQUIRED_ROLE = {
   "resource:manage": "executive",
   "journal:write": "executive",
   "discord:send": "executive",
+  "settings:manage": "mentor",
   "subteam:manage": "mentor",
   "subteam:delete": "mentor",
   "user:manage": "mentor",

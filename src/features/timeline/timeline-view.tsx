@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
-import { useMemo, useOptimistic, useRef, useState, useTransition, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -10,11 +10,11 @@ import { PriorityIcon, PriorityTag, StatusIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { arrangeTasksAction, setTaskStatusAction } from "@/app/actions";
 import { checkOff } from "@/lib/board";
-import type { Task } from "@/lib/domain";
+import type { Phase, Task } from "@/lib/domain";
 import { EmptyState } from "@/components/ui/misc";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import { addDays, dayOfWeek, diffDays, formatDate, startOfWeek, toUTCDate } from "@/lib/dates";
-import { arrowPath, barLabel, buildGantt, moveTo, withGanttOrder, type GanttBar } from "@/lib/gantt";
+import { addDays, addMonths, dayOfWeek, diffDays, formatDate, startOfMonth, startOfWeek, toUTCDate } from "@/lib/dates";
+import { arrowPath, barLabel, buildGantt, fitRange, moveTo, withGanttOrder, type GanttBar } from "@/lib/gantt";
 import { useRowDrag } from "./row-drag";
 
 const ZOOMS = {
@@ -22,9 +22,13 @@ const ZOOMS = {
   months: { label: "Months", dayWidth: 14, days: 120, step: 28 },
   season: { label: "Season", dayWidth: 6, days: 210, step: 56 },
 } as const;
-type Zoom = keyof typeof ZOOMS;
+/** "All" fits every dated task on one screen, however far apart they are. */
+type Zoom = keyof typeof ZOOMS | "all";
 const ROW = 32;
 const HEADER = 44;
+/** The phase strip under the month names. */
+const PHASE_STRIP = 18;
+const tint = (color: string, percent: number) => `color-mix(in srgb, var(--sub-${color}) ${percent}%, transparent)`;
 
 /** Every project at once, grouped; the subteam filter and zoom sit at the top right. */
 export function TimelineView() {
@@ -34,8 +38,21 @@ export function TimelineView() {
   const [zoom, setZoom] = useState<Zoom>("weeks");
   const [from, setFrom] = useState(() => addDays(startOfWeek(ws.today), -7));
   const [subteam, setSubteam] = useState("all");
+  const [project, setProject] = useState("all");
+  const [byPhase, setByPhase] = useState(false);
   const [hideDone, setHideDone] = useState(false);
-  const z = ZOOMS[zoom];
+  const phases = ws.phases;
+  // The width available to the date grid, for the All zoom.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [viewWidth, setViewWidth] = useState(0);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => setViewWidth(el.clientWidth));
+    watch.observe(el);
+    setViewWidth(el.clientWidth);
+    return () => watch.disconnect();
+  }, []);
   const canEdit = useCan("task:write");
   const toast = useToast();
   const [, startTransition] = useTransition();
@@ -72,30 +89,41 @@ export function TimelineView() {
   const tasks = (drag ? withGanttOrder(arranged, drag.ids) : arranged).filter(
     (t) =>
       (subteam === "all" || t.subteamId === subteam) &&
+      (project === "all" || t.projectId === project) &&
       (!hideDone || t.status !== "completed"),
   );
-  const layout = useMemo(() => buildGantt(tasks, ws.projects, from, z.days, ws.today), [tasks, ws.projects, from, z.days, ws.today]);
+  const fit = zoom === "all" ? fitRange(tasks, ws.today) : null;
+  const range = fit ?? { from, days: ZOOMS[zoom as keyof typeof ZOOMS].days };
+  const nameWidth = viewWidth >= 640 ? 288 : 144;
+  const dayWidth = fit ? Math.max(0.05, (viewWidth - nameWidth - 2) / fit.days) : ZOOMS[zoom as keyof typeof ZOOMS].dayWidth;
+  const grouping = byPhase && phases.length > 0 ? phases : undefined;
+  const layout = useMemo(
+    () => buildGantt(tasks, ws.projects, range.from, range.days, ws.today, grouping),
+    [tasks, ws.projects, range.from, range.days, ws.today, grouping],
+  );
   const totalRows = layout.groups.reduce((n, g) => n + g.bars.length + 1, 0);
-  const width = z.days * z.dayWidth;
-  const todayX = diffDays(from, ws.today) * z.dayWidth;
-  const days = Array.from({ length: z.days }, (_, i) => addDays(from, i));
+  const width = range.days * dayWidth;
+  const todayX = diffDays(range.from, ws.today) * dayWidth;
+  const header = HEADER + (phases.length > 0 ? PHASE_STRIP : 0);
+  const step = zoom === "all" ? 0 : ZOOMS[zoom].step;
+  const label = `${formatDate(range.from)} to ${formatDate(addDays(range.from, range.days - 1))}`;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 md:px-5">
         <div className="flex items-center">
-          <Button size="icon" variant="ghost" aria-label="Earlier" onClick={() => setFrom(addDays(from, -z.step))}>
+          <Button size="icon" variant="ghost" aria-label="Earlier" disabled={!step} onClick={() => setFrom(addDays(from, -step))}>
             <ChevronLeft />
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setFrom(addDays(startOfWeek(ws.today), -7))}>
+          <Button size="sm" variant="ghost" disabled={!step} onClick={() => setFrom(addDays(startOfWeek(ws.today), -7))}>
             Today
           </Button>
-          <Button size="icon" variant="ghost" aria-label="Later" onClick={() => setFrom(addDays(from, z.step))}>
+          <Button size="icon" variant="ghost" aria-label="Later" disabled={!step} onClick={() => setFrom(addDays(from, step))}>
             <ChevronRight />
           </Button>
         </div>
         <span className="text-sm font-medium">
-          {formatDate(from)} to {formatDate(addDays(from, z.days - 1))}
+          {label}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)} className="h-7 w-auto max-w-48 text-sm">
@@ -106,6 +134,29 @@ export function TimelineView() {
               </option>
             ))}
           </Select>
+          <Select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-7 w-auto max-w-48 text-sm">
+            <option value="all">All projects</option>
+            {ws.projects
+              .filter((p) => !p.archived)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </Select>
+          {phases.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={byPhase}
+              onClick={() => setByPhase((b) => !b)}
+              className={cn(
+                "h-7 shrink-0 rounded-md border px-2.5 text-sm",
+                byPhase ? "border-accent bg-accent-soft text-accent-text" : "border-line-strong text-fg-2 hover:bg-hover",
+              )}
+            >
+              By phase
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={hideDone}
@@ -118,7 +169,7 @@ export function TimelineView() {
             Hide completed
           </button>
           <div role="group" aria-label="Zoom" className="flex rounded-md border border-line-strong p-0.5">
-            {(Object.keys(ZOOMS) as Zoom[]).map((k) => (
+            {([...Object.keys(ZOOMS), "all"] as Zoom[]).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -126,7 +177,7 @@ export function TimelineView() {
                 onClick={() => setZoom(k)}
                 className={cn("h-6 rounded px-2 text-xs", zoom === k ? "bg-active font-medium text-fg" : "text-fg-2 hover:text-fg")}
               >
-                {ZOOMS[k].label}
+                {k === "all" ? "All" : ZOOMS[k].label}
               </button>
             ))}
           </div>
@@ -148,7 +199,7 @@ export function TimelineView() {
           <div className="relative flex" style={{ width: width + 1, minWidth: "100%" }}>
             {/* Left: task names, sticky while scrolling sideways */}
             <div className="sticky left-0 z-10 w-36 shrink-0 border-r border-line bg-canvas sm:w-72">
-              <div style={{ height: HEADER }} className="border-b border-line" />
+              <div style={{ height: header }} className="border-b border-line" />
               <div className="relative" style={{ height: totalRows * ROW }}>
                 {layout.groups.map((g) => {
                   const ids = g.bars.map((b) => b.task.id);
@@ -162,7 +213,7 @@ export function TimelineView() {
                       className="group/row absolute inset-x-0 flex scroll-mt-12 items-center border-b border-line bg-sidebar pr-1 pl-3 text-xs font-semibold text-fg-2"
                     >
                       <span className="truncate">{g.name}</span>
-                      {canCreate && (
+                      {canCreate && !grouping && (
                         <button
                           type="button"
                           aria-label={`Add task to ${g.name}`}
@@ -240,22 +291,27 @@ export function TimelineView() {
 
             {/* Right: date grid and bars */}
             <div className="relative" style={{ width }}>
-              <DateHeader days={days} dayWidth={z.dayWidth} today={ws.today} />
+              <DateHeader from={range.from} days={range.days} dayWidth={dayWidth} today={ws.today} phases={phases} />
               <div className="relative" style={{ height: totalRows * ROW }}>
-                {days.map((d, i) =>
-                  dayOfWeek(d) === 0 || dayOfWeek(d) === 6 ? (
-                    <div key={d} className="absolute inset-y-0 bg-hover/50" style={{ left: i * z.dayWidth, width: z.dayWidth }} />
-                  ) : null,
-                )}
+                {phases.map((p) => {
+                  const [a, b] = [Math.max(0, diffDays(range.from, p.startDate)), Math.min(range.days, diffDays(range.from, p.endDate) + 1)];
+                  return b > a ? <div key={p.id} className="absolute inset-y-0" style={{ left: a * dayWidth, width: (b - a) * dayWidth, background: tint(p.color, 7) }} /> : null;
+                })}
+                {dayWidth >= 4 &&
+                  Array.from({ length: range.days }, (_, i) => [i, addDays(range.from, i)] as const).map(([i, d]) =>
+                    dayOfWeek(d) === 0 || dayOfWeek(d) === 6 ? (
+                      <div key={d} className="absolute inset-y-0 bg-hover/50" style={{ left: i * dayWidth, width: dayWidth }} />
+                    ) : null,
+                  )}
                 {Array.from({ length: totalRows }, (_, r) => (
                   <div key={r} className="absolute inset-x-0 border-b border-line" style={{ top: (r + 1) * ROW - 1 }} />
                 ))}
                 {todayX >= 0 && todayX < width && (
-                  <div className="absolute inset-y-0 z-[1] w-px bg-accent" style={{ left: todayX + z.dayWidth / 2 }} aria-hidden />
+                  <div className="absolute inset-y-0 z-[1] w-px bg-accent" style={{ left: todayX + dayWidth / 2 }} aria-hidden />
                 )}
-                <Dependencies layout={layout.dependencies} dayWidth={z.dayWidth} width={width} height={totalRows * ROW} />
+                <Dependencies layout={layout.dependencies} dayWidth={dayWidth} width={width} height={totalRows * ROW} />
                 {layout.groups.flatMap((g) => g.bars).map((b) => (
-                  <Bar key={b.task.id} bar={b} dayWidth={z.dayWidth} onOpen={() => openTask(b.task.id)} />
+                  <Bar key={b.task.id} bar={b} dayWidth={dayWidth} onOpen={() => openTask(b.task.id)} />
                 ))}
               </div>
             </div>
@@ -282,26 +338,49 @@ export function TimelineView() {
   );
 }
 
-function DateHeader({ days, dayWidth, today }: { days: string[]; dayWidth: number; today: string }) {
-  const months: { label: string; start: number; span: number }[] = [];
-  days.forEach((d, i) => {
-    const label = formatDate(d, "month");
-    const last = months.at(-1);
-    if (last?.label === label) last.span++;
-    else months.push({ label, start: i, span: 1 });
-  });
+function DateHeader({ from, days, dayWidth, today, phases }: { from: string; days: number; dayWidth: number; today: string; phases: Phase[] }) {
+  // One entry per month, stepping by month so a range of decades stays cheap.
+  const months: { label: string; start: number; span: number; january: boolean }[] = [];
+  for (let m = startOfMonth(from); diffDays(from, m) < days; m = addMonths(m, 1)) {
+    const start = Math.max(0, diffDays(from, m));
+    months.push({ label: formatDate(m, "month"), start, span: Math.min(days, diffDays(from, addMonths(m, 1))) - start, january: m.slice(5, 7) === "01" });
+  }
+  // Days are numbered only when they are wide enough to read.
+  const ticks = dayWidth >= 4 ? Array.from({ length: days }, (_, i) => [i, addDays(from, i)] as const) : [];
   return (
-    <div className="sticky top-0 z-[2] border-b border-line bg-canvas" style={{ height: HEADER }}>
+    <div className="sticky top-0 z-[2] border-b border-line bg-canvas" style={{ height: HEADER + (phases.length > 0 ? PHASE_STRIP : 0) }}>
       <div className="relative h-5">
-        {months.map((m) => (
-          <span key={m.label} className="absolute top-1 truncate px-1.5 text-xs font-medium" style={{ left: m.start * dayWidth, width: m.span * dayWidth }}>
-            {/* A month with only a few days showing gets its short name instead of a cut-off one. */}
-            {m.span * dayWidth < 110 ? m.label.split(" ")[0].slice(0, 3) : m.label}
-          </span>
-        ))}
+        {months.map((m) => {
+          const room = m.span * dayWidth;
+          // Too narrow for a name: the short name, with the year on January; too narrow for that: nothing.
+          const text = room >= 110 ? m.label : room >= 26 ? m.label.split(" ")[0].slice(0, 3) + (m.january ? ` ${m.label.slice(-4)}` : "") : "";
+          return (
+            <span key={m.start} className="absolute top-1 truncate px-1.5 text-xs font-medium" style={{ left: m.start * dayWidth, width: room }}>
+              {text}
+            </span>
+          );
+        })}
       </div>
+      {phases.length > 0 && (
+        <div className="relative" style={{ height: PHASE_STRIP }}>
+          {phases.map((p) => {
+            const [a, b] = [Math.max(0, diffDays(from, p.startDate)), Math.min(days, diffDays(from, p.endDate) + 1)];
+            if (b <= a) return null;
+            return (
+              <span
+                key={p.id}
+                title={`${p.name}, ${formatDate(p.startDate)} to ${formatDate(p.endDate)}`}
+                className="absolute top-0.5 truncate rounded-sm px-1.5 text-2xs leading-4 font-medium"
+                style={{ left: a * dayWidth, width: (b - a) * dayWidth - 1, background: tint(p.color, 30), color: "var(--fg)" }}
+              >
+                {p.name}
+              </span>
+            );
+          })}
+        </div>
+      )}
       <div className="relative h-6">
-        {days.map((d, i) => {
+        {ticks.map(([i, d]) => {
           const date = toUTCDate(d).getUTCDate();
           // Every day when zoomed in, Mondays at month zoom, the 1st and 15th at season zoom.
           const show = dayWidth >= 24 || (dayWidth >= 10 ? dayOfWeek(d) === 1 : date === 1 || date === 15);
@@ -312,7 +391,7 @@ function DateHeader({ days, dayWidth, today }: { days: string[]; dayWidth: numbe
               className={cn("tabular absolute top-1 text-center text-2xs", d === today ? "font-semibold text-accent-text" : "text-fg-3")}
               style={{ left: i * dayWidth, width: Math.max(dayWidth, 24) }}
             >
-              {toUTCDate(d).getUTCDate()}
+              {date}
             </span>
           );
         })}
@@ -366,7 +445,7 @@ function Bar({ bar, dayWidth, onOpen }: { bar: GanttBar; dayWidth: number; onOpe
     );
   }
   const left = bar.start * dayWidth + 1;
-  const width = (bar.end - bar.start + 1) * dayWidth - 2;
+  const width = Math.max(3, (bar.end - bar.start + 1) * dayWidth - 2);
   const fit = barLabel(bar.task.title, width - (done ? 14 : 0));
   return (
     <>

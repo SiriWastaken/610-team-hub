@@ -7,6 +7,7 @@ import type {
   Invitation,
   JournalEntry,
   Mention,
+  Phase,
   Project,
   Resource,
   Subteam,
@@ -73,6 +74,15 @@ export function toSubteam(s: Snap): Subteam {
     createdAt: ms(d.createdAt),
     updatedAt: ms(d.updatedAt),
   };
+}
+
+/** `settings/app.phases`, earliest first. Anything malformed is dropped rather than breaking every page. */
+export function toPhases(value: unknown): Phase[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && typeof p.startDate === "string" && typeof p.endDate === "string")
+    .map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, endDate: p.endDate, color: p.color ?? "slate" }))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
 export function toProject(s: Snap): Project {

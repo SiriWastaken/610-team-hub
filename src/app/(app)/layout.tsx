@@ -6,17 +6,18 @@ import { WorkspaceProvider } from "@/components/shell/workspace";
 import { MentionTones } from "@/features/mentions/tones";
 import { TaskDialogProvider } from "@/features/tasks/task-dialog";
 import { todayIn } from "@/lib/dates";
-import { listAllTasks, listMentions, listProjects, listSubteams, listUsers } from "@/server/queries";
+import { getPhases, listAllTasks, listMentions, listProjects, listSubteams, listUsers } from "@/server/queries";
 import { requireUser } from "@/server/session";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { profile, actor } = await requireUser();
-  const [subteams, projects, users, tasks, mentions] = await Promise.all([
+  const [subteams, projects, users, tasks, mentions, phases] = await Promise.all([
     listSubteams(actor),
     listProjects(actor),
     listUsers(actor),
     listAllTasks(actor),
     listMentions(actor),
+    getPhases(actor),
   ]);
   const openCounts: Record<string, number> = {};
   for (const t of tasks) if (t.status !== "completed") openCounts[t.subteamId] = (openCounts[t.subteamId] ?? 0) + 1;
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         users: users.map(({ uid, displayName, photoURL, role, disabled }) => ({ uid, displayName, photoURL, role, disabled })),
         tasks,
         mentions,
+        phases,
         today: todayIn(),
       }}
     >

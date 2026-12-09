@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { Mention, Project, Role, Subteam, Task, UserProfile } from "@/lib/domain";
+import type { Mention, Phase, Project, Role, Subteam, Task, UserProfile } from "@/lib/domain";
 import { can, type Permission } from "@/lib/permissions";
 
 export interface Workspace {
@@ -12,6 +12,8 @@ export interface Workspace {
   tasks: Task[];
   /** Unread @mentions of the signed-in person. */
   mentions: Mention[];
+  /** Season phases, earliest first. */
+  phases: Phase[];
   today: string;
 }
 

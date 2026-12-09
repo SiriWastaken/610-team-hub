@@ -2,7 +2,7 @@ import { Shield } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
-import { AuditPanel, InvitationsPanel, MembersPanel, SubteamsPanel } from "@/features/admin/admin-panels";
+import { AuditPanel, InvitationsPanel, MembersPanel, PhasesPanel, SubteamsPanel } from "@/features/admin/admin-panels";
 import { can } from "@/lib/permissions";
 import { listAuditLog, listInvitations, listUsers } from "@/server/queries";
 import { requireUser } from "@/server/session";
@@ -18,6 +18,7 @@ export default async function AdminPage() {
       <PageHeader title="Admin" icon={<Shield />} meta="Mentors and admins" />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-3 py-6 md:px-5">
         <SubteamsPanel />
+        <PhasesPanel />
         <MembersPanel users={users} />
         <InvitationsPanel invitations={invitations} />
         <AuditPanel entries={audit} />

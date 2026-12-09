@@ -8,6 +8,7 @@ import {
   deleteSubteamAction,
   deleteUserAction,
   inviteAction,
+  savePhasesAction,
   renameUserAction,
   revokeInviteAction,
   setUserDisabledAction,
@@ -17,11 +18,12 @@ import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Avatar, SubteamDot } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
-import { formatTimestamp } from "@/lib/dates";
+import { formatDate, formatTimestamp } from "@/lib/dates";
 import {
   ROLE_LABELS,
   ROLES,
@@ -29,6 +31,7 @@ import {
   type ActionResult,
   type AuditLogEntry,
   type Invitation,
+  type Phase,
   type Role,
   type Subteam,
   type SubteamColor,
@@ -243,6 +246,118 @@ export function SubteamsPanel() {
       {editing && <SubteamDialog subteam={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {deleting && <DeleteSubteamDialog subteam={deleting} onClose={() => setDeleting(null)} />}
     </section>
+  );
+}
+
+/** Named stretches of the season. They show as colored bands on the timeline, which can also group by them. */
+export function PhasesPanel() {
+  const { phases } = useWorkspace();
+  const { pending, run } = useRun();
+  const [editing, setEditing] = useState<Phase | "new" | null>(null);
+  const save = (next: Phase[], done: string, after?: () => void) => run(() => savePhasesAction(next), done, after);
+  return (
+    <section id="phases">
+      <SectionHeading
+        action={
+          <Button size="sm" onClick={() => setEditing("new")}>
+            <Plus />
+            New phase
+          </Button>
+        }
+      >
+        Season phases
+      </SectionHeading>
+      {phases.length === 0 ? (
+        <p className="py-2 text-sm text-fg-2">No phases yet. Add build season, prototyping and so on to see them on the timeline.</p>
+      ) : (
+        <ul className="border-y border-line md:rounded-md md:border-x">
+          {phases.map((p) => (
+            <li key={p.id} className="flex h-11 items-center gap-3 border-b border-line px-3 text-sm last:border-b-0">
+              <SubteamDot color={p.color} className="size-2.5" />
+              <span className="font-medium">{p.name}</span>
+              <span className="tabular truncate text-xs text-fg-3">
+                {formatDate(p.startDate)} to {formatDate(p.endDate)}, {p.endDate.slice(0, 4)}
+              </span>
+              <span className="ml-auto flex gap-0.5">
+                <Button size="icon" variant="ghost" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+                  <Pencil />
+                </Button>
+                <Button size="icon" variant="ghost" aria-label={`Delete ${p.name}`} disabled={pending} onClick={() => save(phases.filter((x) => x.id !== p.id), `Deleted ${p.name}`)}>
+                  <Trash2 />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <PhaseDialog
+          phase={editing === "new" ? null : editing}
+          pending={pending}
+          onClose={() => setEditing(null)}
+          onSave={(p) => save(editing === "new" ? [...phases, p] : phases.map((x) => (x.id === p.id ? p : x)), "Phases saved", () => setEditing(null))}
+        />
+      )}
+    </section>
+  );
+}
+
+function PhaseDialog({ phase, pending, onClose, onSave }: { phase: Phase | null; pending: boolean; onClose: () => void; onSave: (p: Phase) => void }) {
+  const { today } = useWorkspace();
+  const [d, setD] = useState<Phase>(phase ?? { id: "", name: "", startDate: today, endDate: today, color: "blue" });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={phase ? `Edit ${phase.name}` : "New phase"}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="phase-form" disabled={pending || !d.name.trim()}>
+            {phase ? "Save" : "Add phase"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="phase-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ ...d, name: d.name.trim() });
+        }}
+        className="flex flex-col gap-3"
+      >
+        <Field label="Name" htmlFor="p-name">
+          <Input id="p-name" autoFocus value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Build season" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Starts" htmlFor="p-start">
+            <DatePicker id="p-start" label="Starts" clearable={false} value={d.startDate} onChange={(v) => v && setD({ ...d, startDate: v, endDate: v > d.endDate ? v : d.endDate })} />
+          </Field>
+          <Field label="Ends" htmlFor="p-end">
+            <DatePicker id="p-end" label="Ends" clearable={false} value={d.endDate} min={d.startDate} onChange={(v) => v && setD({ ...d, endDate: v })} />
+          </Field>
+        </div>
+        <fieldset>
+          <legend className="mb-1.5 text-xs font-medium text-fg-2">Color</legend>
+          <div className="flex gap-1.5">
+            {SUBTEAM_COLORS.map((c) => (
+              <label key={c} className="cursor-pointer">
+                <input type="radio" name="phase-color" value={c} checked={d.color === c} onChange={() => setD({ ...d, color: c })} className="peer sr-only" />
+                <span
+                  className="block size-6 rounded-md ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-fg peer-focus-visible:ring-2 peer-focus-visible:ring-accent"
+                  style={{ background: `var(--sub-${c})` }}
+                  title={c}
+                />
+                <span className="sr-only">{c}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </form>
+    </Dialog>
   );
 }
 

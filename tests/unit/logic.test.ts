@@ -5,11 +5,11 @@ import { calendarItems } from "@/lib/calendar";
 import { addDays, addMonths, diffDays, isDateString, monthGridDays, parseDateInput, relativeDay, startOfWeek, todayIn } from "@/lib/dates";
 import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Project, TeamEvent } from "@/lib/domain";
-import { arrowPath, barLabel, buildGantt, moveTo, withGanttOrder } from "@/lib/gantt";
+import { arrowPath, barLabel, buildGantt, fitRange, moveTo, withGanttOrder } from "@/lib/gantt";
 import { buildOverview } from "@/lib/overview";
 import { can } from "@/lib/permissions";
 import { DEFAULT_FILTER, filterTasks, sortTasks } from "@/lib/task-filters";
-import { eventInput, parse, taskInput } from "@/lib/validation";
+import { eventInput, parse, phasesInput, taskInput } from "@/lib/validation";
 import { task } from "./fixtures";
 
 const TODAY = "2027-01-10";
@@ -318,5 +318,40 @@ describe("typed dates", () => {
       ["", null],
     ];
     for (const [text, want] of cases) expect([text, parseDateInput(text, today)]).toEqual([text, want]);
+  });
+});
+
+describe("timeline phases", () => {
+  const phases = [
+    { id: "p1", name: "Prototyping", startDate: "2027-01-04", endDate: "2027-01-17", color: "blue" as const },
+    { id: "p2", name: "Build", startDate: "2027-01-18", endDate: "2027-02-23", color: "green" as const },
+  ];
+  it("groups rows by the phase holding the deadline, in calendar order, with the rest last", () => {
+    const tasks = [
+      task({ id: "c", title: "C", dueDate: "2027-03-01" }),
+      task({ id: "b", title: "B", dueDate: "2027-02-01" }),
+      task({ id: "a", title: "A", startDate: "2027-01-02", dueDate: "2027-01-10" }),
+    ];
+    const layout = buildGantt(tasks, [], "2027-01-01", 60, TODAY, phases);
+    expect(layout.groups.map((g) => [g.name, g.bars.map((b) => b.task.id)])).toEqual([
+      ["Prototyping", ["a"]],
+      ["Build", ["b"]],
+      ["No phase", ["c"]],
+    ]);
+  });
+  it("fits every dated task and today into one range", () => {
+    const { from, days } = fitRange([task({ startDate: "2027-01-12", dueDate: "2027-02-01" }), task({ dueDate: "2029-01-01" })], TODAY);
+    expect(from <= "2027-01-10").toBe(true);
+    expect(addDays(from, days - 1) >= "2029-01-01").toBe(true);
+    expect(fitRange([task()], TODAY).days).toBe(42);
+  });
+  it("only accepts phases that end after they start", () => {
+    expect(() => parse(phasesInput, [{ name: "Build", startDate: "2027-02-01", endDate: "2027-01-01", color: "green" }])).toThrow();
+    expect(parse(phasesInput, [{ name: "Build", startDate: "2027-01-01", endDate: "2027-02-01", color: "green" }])[0].id).toBe("");
+  });
+  it("lets only admins and mentors change phases", () => {
+    expect(can("executive", "settings:manage")).toBe(false);
+    expect(can("mentor", "settings:manage")).toBe(true);
+    expect(can("member", "settings:manage", true)).toBe(true);
   });
 });

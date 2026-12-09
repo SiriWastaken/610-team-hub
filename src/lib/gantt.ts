@@ -1,5 +1,5 @@
 import { addDays, diffDays } from "./dates";
-import type { DateString, Project, Task } from "./domain";
+import type { DateString, Phase, Project, Task } from "./domain";
 import { isOverdue } from "./task-filters";
 
 export interface GanttBar {
@@ -35,8 +35,10 @@ export interface GanttLayout {
 /**
  * Lays tasks out on a day grid. A task spans startDate..dueDate; with only one of them it is a one-day
  * milestone. Tasks without dates are counted as unscheduled rather than drawn at a fake position.
+ * Rows are grouped by project, or by season phase when `phases` is given: the phase that contains the
+ * task's deadline (its start when it has no deadline), in date order.
  */
-export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString): GanttLayout {
+export function buildGantt(tasks: Task[], projects: Project[], from: DateString, days: number, today: DateString, phases?: Phase[]): GanttLayout {
   const to = addDays(from, days - 1);
   let unscheduled = 0;
   let outOfRange = 0;
@@ -56,11 +58,12 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
   }
   visible.sort((a, b) => a.s.localeCompare(b.s) || a.e.localeCompare(b.e) || a.task.title.localeCompare(b.task.title));
 
-  const projectName = new Map(projects.map((p) => [p.id, p.name]));
+  const projectName = new Map((phases ?? projects).map((p) => [p.id, p.name]));
   const groups = new Map<string, GanttGroup>();
   for (const { task, s, e } of visible) {
-    const key = task.projectId && projectName.has(task.projectId) ? task.projectId : "none";
-    if (!groups.has(key)) groups.set(key, { id: key, name: key === "none" ? "No project" : (projectName.get(key) as string), bars: [] });
+    const own = phases ? phaseAt(phases, task.dueDate ?? s)?.id : task.projectId;
+    const key = own && projectName.has(own) ? own : "none";
+    if (!groups.has(key)) groups.set(key, { id: key, name: key === "none" ? (phases ? "No phase" : "No project") : (projectName.get(key) as string), bars: [] });
     const start = diffDays(from, s);
     const end = diffDays(from, e);
     (groups.get(key) as GanttGroup).bars.push({
@@ -76,8 +79,11 @@ export function buildGantt(tasks: Task[], projects: Project[], from: DateString,
       dependents: 0,
     });
   }
-  // "No project" goes last; projects keep their earliest-task order.
-  const ordered = [...groups.values()].sort((a, b) => Number(a.id === "none") - Number(b.id === "none"));
+  // "No project" goes last; projects keep their earliest-task order, and phases come in calendar order.
+  const phaseIndex = new Map((phases ?? []).map((p, i) => [p.id, i]));
+  const ordered = [...groups.values()].sort(
+    (a, b) => Number(a.id === "none") - Number(b.id === "none") || (phaseIndex.get(a.id) ?? 0) - (phaseIndex.get(b.id) ?? 0),
+  );
   let row = 0;
   for (const g of ordered) {
     g.bars = applyManualOrder(followDependencies(g.bars));
@@ -179,4 +185,22 @@ export function arrowPath(from: GanttBar, to: GanttBar, dayWidth: number, row: n
   }
   const xs = Math.min(Math.max(x, left(from) + 4), right(from) - 4);
   return `M${xs} ${y1 + half(from) * dir} V${y2}`;
+}
+
+/** The first phase that contains `date`. */
+export function phaseAt(phases: Phase[], date: DateString): Phase | undefined {
+  return phases.find((p) => p.startDate <= date && date <= p.endDate);
+}
+
+/** Longest range the timeline will draw, so a mistyped year cannot make the page build millions of days. */
+const MAX_DAYS = 36500;
+
+/** The range that shows every dated task, plus today and a few days either side. */
+export function fitRange(tasks: Task[], today: DateString): { from: DateString; days: number } {
+  const dates = tasks.flatMap((t) => [t.startDate, t.dueDate]).filter((d): d is DateString => Boolean(d));
+  if (dates.length === 0) return { from: addDays(today, -7), days: 42 };
+  dates.push(today);
+  dates.sort();
+  const from = addDays(dates[0], -3);
+  return { from, days: Math.min(MAX_DAYS, diffDays(from, dates[dates.length - 1]) + 4) };
 }

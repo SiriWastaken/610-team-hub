@@ -77,6 +77,15 @@ export interface Subteam {
   updatedAt: number;
 }
 
+/** A named stretch of the season (build season, prototyping, ...) drawn on the timeline. Set by admins. */
+export interface Phase {
+  id: string;
+  name: string;
+  startDate: DateString;
+  endDate: DateString;
+  color: SubteamColor;
+}
+
 export interface Project {
   id: string;
   name: string;

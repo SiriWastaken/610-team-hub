@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/domain";
 import { ForbiddenError } from "@/lib/permissions";
 import { db } from "@/server/firebase-admin";
-import { listEvents, listJournalEntries, listMentions, getJournalEntry } from "@/server/queries";
+import { getPhases, listEvents, listJournalEntries, listMentions, getJournalEntry } from "@/server/queries";
 import { sendSubteamSummary, DiscordError } from "@/server/services/discord";
 import { createEvent } from "@/server/services/events";
-import { createJournalEntry, deleteJournalEntry, updateJournalEntry } from "@/server/services/journal";
+import { createJournalEntry, deleteJournalEntry, moveJournalEntries, updateJournalEntry } from "@/server/services/journal";
 import { markAllMentionsRead, markMentionsRead } from "@/server/services/notifications";
 import { createProject, deleteProject } from "@/server/services/projects";
+import { savePhases } from "@/server/services/settings";
 import { addComment, createTask, deleteTask, updateChecklist, updateTask } from "@/server/services/tasks";
 import { makeSubteam, makeUser, resetEmulators } from "./helpers";
 
@@ -16,6 +17,33 @@ beforeEach(async () => {
   await resetEmulators();
   [member, exec] = await Promise.all([makeUser("member"), makeUser("executive")]);
   await makeSubteam();
+});
+
+describe("journal folders", () => {
+  it("moves several entries at once, skips ones the person cannot see, and is for writers only", async () => {
+    const a = await createJournalEntry(exec, { date: "2027-01-09", title: "A", body: "" });
+    const b = await createJournalEntry(exec, { date: "2027-01-10", title: "B", body: "" });
+    const hidden = await createJournalEntry(await makeUser("mentor"), { date: "2027-01-11", title: "C", body: "", visibleTo: "mentor" });
+    await moveJournalEntries(exec, { ids: [a.id, b.id, hidden.id], folder: "Season" });
+    expect((await listJournalEntries(exec)).map((e) => e.folder)).toEqual(["Season", "Season"]);
+    expect((await db().collection("journal").doc(hidden.id).get()).get("folder")).toBe("");
+    await moveJournalEntries(exec, { ids: [a.id], folder: "" });
+    expect((await getJournalEntry(exec, a.id))?.folder).toBe("");
+    await expect(moveJournalEntries(member, { ids: [a.id], folder: "x" })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("season phases", () => {
+  it("are saved by mentors, read back in date order, and refused to everyone else", async () => {
+    const mentor = await makeUser("mentor");
+    const list = [
+      { name: "Build", startDate: "2027-01-18", endDate: "2027-02-23", color: "green" },
+      { name: "Prototyping", startDate: "2027-01-04", endDate: "2027-01-17", color: "blue" },
+    ];
+    await savePhases(mentor, list);
+    expect((await getPhases(mentor)).map((p) => [p.name, p.id.length > 0])).toEqual([["Prototyping", true], ["Build", true]]);
+    await expect(savePhases(exec, list)).rejects.toBeInstanceOf(ForbiddenError);
+  });
 });
 
 describe("journal persistence", () => {

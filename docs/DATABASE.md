@@ -120,7 +120,7 @@ An @mention of a person. `uid` (who was mentioned), `kind` (`journal` or `task`;
 Written in the same batch as the change it records, for destructive and administrative actions: task and project deletion, subteam changes, role, user and invitation changes, and Discord sends. `action` (for example `task.delete`, `user.role`), `actorId`, `actorName`, `targetType`, `targetId`, `summary`, `createdAt`. Readable by mentors only.
 
 ### `settings/app`
-Created by the seed script. Reserved for team-wide settings.
+Created by the seed script. Team-wide settings. `phases`: array of `{ id, name, startDate, endDate, color }`, the season phases drawn on the timeline (admins and mentors edit them on the Admin page).
 
 ## Rules
 
