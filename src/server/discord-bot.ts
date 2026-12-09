@@ -4,7 +4,6 @@ import type { Task } from "@/lib/domain";
 import { todayIn } from "@/lib/dates";
 import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import { col, toProject, toSubteam, toTask, toUser } from "./collections";
-import { db } from "./firebase-admin";
 
 /** Hour (team time) of the daily due-soon post. */
 const DIGEST_HOUR = 8;
