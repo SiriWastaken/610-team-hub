@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cn } from "./cn";
 
 const control =
@@ -6,7 +6,7 @@ const control =
   "transition-colors hover:border-fg-3/50 focus:border-accent focus:outline-none focus-visible:outline-none " +
   "focus:ring-2 focus:ring-accent/15 disabled:opacity-60 aria-[invalid=true]:border-danger";
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cn(control, "h-8 w-full", className)} {...props} />;
 }
 

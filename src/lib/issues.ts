@@ -14,8 +14,8 @@ export interface Issue {
   id: string;
   text: string;
   robotId: string | null;
-  /** What kind of problem it is; null when nobody said. */
-  category: IssueCategory | null;
+  /** What kind of problem it is. Several can apply; empty when nobody said. */
+  categories: IssueCategory[];
   /** Logged at a competition. Only then is a match number asked for. */
   competition: boolean;
   /** Free text such as "Q12". Empty unless it happened at a competition. */
@@ -38,12 +38,12 @@ const id = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Invalid 
 export const issueInput = z.object({
   text: z.string().trim().min(1, "Describe the issue").max(500),
   robotId: id.nullable().default(null),
-  category: z.enum(ISSUE_CATEGORIES).nullable().default(null),
+  categories: z.array(z.enum(ISSUE_CATEGORIES)).max(4).default([]),
   competition: z.boolean().default(false),
   match: z.string().trim().max(30).default(""),
   description: z.string().trim().max(2000).default(""),
 });
-export const issueCategoryInput = z.object({ category: z.enum(ISSUE_CATEGORIES).nullable() });
+export const issueCategoryInput = z.object({ categories: z.array(z.enum(ISSUE_CATEGORIES)).max(4) });
 export const issueNoteInput = z.object({ description: z.string().trim().max(2000) });
 export const issueConvertInput = z.object({ issueId: id, subteamId: id });
 export const issueFixInput = z.object({ fixed: z.boolean(), fix: z.string().trim().max(1000).default("") });

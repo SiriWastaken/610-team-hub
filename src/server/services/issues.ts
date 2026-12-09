@@ -15,7 +15,8 @@ function toIssue(s: DocumentSnapshot<DocumentData>): Issue {
     id: s.id,
     text: str(d.text),
     robotId: str(d.robotId) || null,
-    category: ISSUE_CATEGORIES.find((c) => c === d.category) ?? null,
+    // `category` is the single tag older issues were saved with.
+    categories: ISSUE_CATEGORIES.filter((c) => (Array.isArray(d.categories) ? d.categories.includes(c) : d.category === c)),
     competition: d.competition === true,
     match: str(d.match),
     description: str(d.description),
@@ -50,10 +51,10 @@ export async function setIssueFixed(_actor: Actor, issueId: string, raw: unknown
 }
 
 export async function setIssueCategory(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
-  const { category } = parse(issueCategoryInput, raw);
+  const { categories } = parse(issueCategoryInput, raw);
   const ref = col("issues").doc(parse(idInput, issueId));
   if (!(await ref.get()).exists) throw new NotFoundError("Issue");
-  await ref.update({ category });
+  await ref.update({ categories });
 }
 
 export async function setIssueNote(_actor: Actor, issueId: string, raw: unknown): Promise<void> {

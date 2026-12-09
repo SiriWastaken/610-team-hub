@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Camera, Check, FileText, Link2, Paperclip, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueCategoryAction, setIssueFixedAction, setIssueNoteAction } from "@/app/(app)/issues/actions";
+import { ArrowRight, Check, Image as ImageIcon, StickyNote, Trash2 } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { convertIssueAction, deleteIssueAction, logIssueAction, setIssueFixedAction } from "@/app/(app)/issues/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -12,26 +12,27 @@ import { EmptyState } from "@/components/ui/misc";
 import { Popover } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import { driveUploadEnabled, drivePickerEnabled, hasDriveToken, accessToken, pickDriveFiles, preloadDriveSignIn, uploadToDrive } from "@/features/tasks/drive-picker";
-import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABELS, type Issue, type IssueCategory, type IssueMedia } from "@/lib/issues";
+import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABELS, type Issue, type IssueCategory } from "@/lib/issues";
+import { IssueDetail } from "./issue-detail";
+import { CategoryChips, Chip, Tags, toggle, type Robot, type Run } from "./issue-bits";
 
-type Robot = { id: string; name: string; archived: boolean };
-
-/** Type, press Enter: the issue is logged and the box is ready for the next one. */
+/** Type, press Enter: the issue is logged and the box is ready for the next one. Click an issue to open it. */
 export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[] }) {
   const toast = useToast();
   const [, start] = useTransition();
+  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
-  const [category, setCategory] = useState<IssueCategory | null>(null);
-  const [filter, setFilter] = useState<IssueCategory | null>(null);
+  const [categories, setCategories] = useState<IssueCategory[]>([]);
+  const [filter, setFilter] = useState<IssueCategory[]>([]);
   const [competition, setCompetition] = useState(false);
   const [match, setMatch] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState(false);
   const [robotId, setRobotId] = useState(robots.find((r) => !r.archived)?.id ?? "");
   const [showFixed, setShowFixed] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
+  const run: Run = (fn) =>
     start(async () => {
       const r = await fn();
       if (!r.ok) toast(r.error ?? "Something went wrong", "error");
@@ -40,16 +41,20 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
   function log() {
     const value = text.trim();
     if (!value) return;
+    run(() => logIssueAction({ text: value, robotId: robotId || null, categories, competition, match, description }));
     setText("");
-    setCategory(null);
+    setCategories([]);
     setDescription("");
     setDetails(false);
-    run(() => logIssueAction({ text: value, robotId: robotId || null, category, competition, match, description }));
+    input.current?.focus();
   }
 
   const robotName = (id: string | null) => robots.find((r) => r.id === id)?.name;
-  const open = issues.filter((i) => !i.fixed);
-  const shown = (showFixed ? issues : open).filter((i) => !filter || i.category === filter);
+  const pool = showFixed ? issues : issues.filter((i) => !i.fixed);
+  // Several tags on: an issue shows if it has any of them.
+  const shown = filter.length ? pool.filter((i) => i.categories.some((c) => filter.includes(c))) : pool;
+  const count = (c: IssueCategory) => pool.filter((i) => i.categories.includes(c)).length;
+  const opened = issues.find((i) => i.id === openId);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-3 py-6 md:px-5">
@@ -61,6 +66,7 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
         className="flex flex-wrap gap-2"
       >
         <Input
+          ref={input}
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -82,13 +88,7 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
         <Button type="submit" variant="primary" disabled={!text.trim()}>
           Log
         </Button>
-        <div role="group" aria-label="Type of problem" className="flex w-full flex-wrap gap-1.5">
-          {ISSUE_CATEGORIES.map((c) => (
-            <Chip key={c} active={category === c} onClick={() => setCategory(category === c ? null : c)}>
-              {ISSUE_CATEGORY_LABELS[c]}
-            </Chip>
-          ))}
-        </div>
+        <CategoryChips label="Type of problem" value={categories} onChange={setCategories} />
         <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-1.5 text-xs text-fg-2">
             <input type="checkbox" checked={competition} onChange={(e) => setCompetition(e.target.checked)} />
@@ -105,6 +105,7 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
           <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && log()}
             placeholder="Details (optional): what happened, what you tried"
             maxLength={2000}
             rows={3}
@@ -115,63 +116,58 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
       </form>
 
       <div className="flex items-center justify-between pt-5 pb-1.5">
-        <p className="text-xs font-semibold tracking-wide text-fg-3 uppercase">{open.length} open</p>
+        <p className="text-xs font-semibold tracking-wide text-fg-3 uppercase">
+          {shown.length} {showFixed ? "issues" : "open"}
+        </p>
         <label className="flex items-center gap-1.5 text-xs text-fg-3">
           <input type="checkbox" checked={showFixed} onChange={(e) => setShowFixed(e.target.checked)} />
           Show fixed
         </label>
       </div>
 
-      <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5 pb-2">
+      <div role="group" aria-label="Filter by type" className="flex flex-wrap items-center gap-1.5 pb-2">
         {ISSUE_CATEGORIES.map((c) => (
-          <Chip key={c} active={filter === c} onClick={() => setFilter(filter === c ? null : c)}>
-            {ISSUE_CATEGORY_LABELS[c]}
+          <Chip key={c} active={filter.includes(c)} onClick={() => setFilter(toggle(filter, c))}>
+            {ISSUE_CATEGORY_LABELS[c]} <span className="tabular text-fg-3">{count(c)}</span>
           </Chip>
         ))}
+        {filter.length > 0 && (
+          <button type="button" onClick={() => setFilter([])} className="ml-1 text-xs text-fg-3 hover:text-fg">
+            Clear
+          </button>
+        )}
       </div>
 
       {shown.length === 0 ? (
-        <EmptyState title="Nothing broken" body="Log issues as they happen, so the next build session knows what to fix." />
+        filter.length ? (
+          <EmptyState title="No issues with these tags" body="Clear the filter to see everything." />
+        ) : (
+          <EmptyState title="Nothing broken" body="Log issues as they happen, so the next build session knows what to fix." />
+        )
       ) : (
         <ul className="border-y border-line md:rounded-md md:border-x">
           {shown.map((i) => (
-            <Row key={i.id} issue={i} robot={robotName(i.robotId)} run={run} />
+            <Row key={i.id} issue={i} robot={robotName(i.robotId)} run={run} onOpen={() => setOpenId(i.id)} />
           ))}
         </ul>
       )}
+
+      {opened && <IssueDetail key={opened.id} issue={opened} robots={robots} run={run} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn("h-6 rounded-full border px-2.5 text-xs", active ? "border-accent bg-accent-soft font-medium text-accent-text" : "border-line text-fg-2 hover:bg-hover")}
-    >
-      {children}
-    </button>
-  );
-}
-
-type Run = (fn: () => Promise<{ ok: boolean; error?: string }>) => void;
-const isImage = (url: string) => /\.(png|jpe?g|gif|webp)(\?|#|$)/i.test(url);
-
-function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) {
+function Row({ issue, robot, run, onOpen }: { issue: Issue; robot?: string; run: Run; onOpen: () => void }) {
   const ws = useWorkspace();
-  const toast = useToast();
   const { openTask } = useTaskDialog();
   const trigger = useRef<HTMLButtonElement>(null);
   const [fixing, setFixing] = useState(false);
   const [fix, setFix] = useState("");
-  const [link, setLink] = useState<string | null>(null);
   const author = ws.lookup.user(issue.createdBy)?.displayName;
   const canDelete = useCan("task:write") || issue.createdBy === ws.me.uid;
   const meta = [robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
 
-  const toggle = () => {
+  const toggleFixed = () => {
     if (issue.fixed) return run(() => setIssueFixedAction(issue.id, false));
     setFixing(true);
   };
@@ -180,79 +176,34 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
     run(() => setIssueFixedAction(issue.id, true, fix));
     setFix("");
   };
-  const addLink = () => {
-    const url = (link ?? "").trim();
-    setLink(null);
-    if (url) run(() => addIssueMediaAction(issue.id, { url }));
-  };
-  const camera = useRef<HTMLInputElement>(null);
-  const files = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  useEffect(() => {
-    if (driveUploadEnabled) preloadDriveSignIn().catch(() => {});
-  }, []);
-  // The Google sign-in popup has to open straight from a tap, so the first tap signs in and the next one picks the file.
-  function choose(input: HTMLInputElement | null) {
-    if (hasDriveToken()) return input?.click();
-    accessToken(ws.me.email).then(
-      () => toast("Signed in to Google. Tap again to choose."),
-      (e) => e instanceof Error && e.message && toast(e.message, "error"),
-    );
-  }
-  async function upload(list: FileList | null) {
-    if (!list?.length) return;
-    setUploading(true);
-    try {
-      for (const f of list) {
-        const up = await uploadToDrive(f, ws.me.email);
-        await addIssueMediaAction(issue.id, { url: up.url, title: up.name });
-      }
-    } catch (e) {
-      if (e instanceof Error && e.message) toast(e.message, "error");
-    } finally {
-      setUploading(false);
-    }
-  }
-  async function pickDrive() {
-    try {
-      for (const f of await pickDriveFiles(ws.me.email)) await addIssueMediaAction(issue.id, { url: f.url, title: f.name });
-    } catch (e) {
-      if (e instanceof Error && e.message) toast(e.message, "error");
-    }
-  }
 
   return (
-    <li className="group flex flex-col gap-2 border-b border-line px-3 py-2.5 last:border-b-0 md:px-4">
+    <li className="group flex flex-col gap-2 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-hover/50 md:px-4">
       <div className="flex items-center gap-3">
         <button
           type="button"
           role="checkbox"
           aria-checked={issue.fixed}
           aria-label={issue.fixed ? "Mark as open" : "Mark as fixed"}
-          onClick={toggle}
+          onClick={toggleFixed}
           className={cn("grid size-4 shrink-0 place-items-center rounded-full border", issue.fixed ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent")}
         >
           {issue.fixed && <Check className="size-3" />}
         </button>
-        <div className="min-w-0 flex-1">
-          <p className={cn("text-sm", issue.fixed && "text-fg-3 line-through")}>{issue.text}</p>
-          <p className="flex items-center gap-1 text-xs text-fg-3">
-            <select
-              aria-label="Type of problem"
-              value={issue.category ?? ""}
-              onChange={(e) => run(() => setIssueCategoryAction(issue.id, e.target.value || null))}
-              className={cn("field-sizing-content cursor-pointer rounded bg-transparent outline-none hover:bg-hover focus-visible:bg-hover", issue.category ? "font-medium text-fg-2" : "text-fg-3")}
-            >
-              <option value="">No tag</option>
-              {ISSUE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {ISSUE_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-            <span className="truncate">{meta && `· ${meta}`}</span>
-          </p>
-        </div>
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={cn("text-sm", issue.fixed && "text-fg-3 line-through")}>{issue.text}</span>
+            <Tags categories={issue.categories} />
+            {issue.description && <StickyNote className="size-3.5 text-fg-3" aria-label="Has details" />}
+            {issue.media.length > 0 && (
+              <span className="flex items-center gap-0.5 text-xs text-fg-3" aria-label={`${issue.media.length} photos or videos`}>
+                <ImageIcon className="size-3.5" />
+                {issue.media.length}
+              </span>
+            )}
+          </span>
+          <span className="block truncate text-xs text-fg-3">{meta}</span>
+        </button>
         {issue.taskId ? (
           <Button size="sm" variant="ghost" onClick={() => openTask(issue.taskId!)}>
             Task <ArrowRight />
@@ -305,120 +256,11 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
           </Button>
         </form>
       )}
-      <Note issue={issue} run={run} />
       {issue.fixed && issue.fix && (
         <p className="ml-7 text-sm text-fg-2">
           <span className="font-medium text-fg">Fix:</span> {issue.fix}
         </p>
       )}
-
-      <div className="ml-7 flex flex-wrap items-center gap-2">
-        {issue.media.map((m) => (
-          <MediaItem key={m.url} media={m} onRemove={() => run(() => removeIssueMediaAction(issue.id, m))} />
-        ))}
-        {link === null ? (
-          <span className="flex gap-1">
-            {driveUploadEnabled && (
-              <>
-                {/* capture opens the phone camera, with photo and video; the other input opens Photos or the computer's files. */}
-                <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => void upload(e.target.files).then(() => (e.target.value = ""))} />
-                <input ref={files} type="file" multiple hidden onChange={(e) => void upload(e.target.files).then(() => (e.target.value = ""))} />
-                <Button size="sm" variant="ghost" disabled={uploading} onClick={() => choose(camera.current)}>
-                  <Camera />
-                  {uploading ? "Uploading…" : "Take"}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={uploading} onClick={() => choose(files.current)}>
-                  <Paperclip />
-                  Upload
-                </Button>
-              </>
-            )}
-            {drivePickerEnabled && (
-              <Button size="sm" variant="ghost" onClick={pickDrive}>
-                <FileText />
-                Drive
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setLink("")}>
-              <Plus />
-              {driveUploadEnabled || drivePickerEnabled ? "Link" : "Photo / video link"}
-            </Button>
-          </span>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              addLink();
-            }}
-            onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setLink(null)}
-            className="flex w-full max-w-md gap-2"
-          >
-            <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setLink(null)} placeholder="Paste a link to a photo or video" aria-label="Media link" />
-            <Button type="submit">Add</Button>
-          </form>
-        )}
-      </div>
     </li>
-  );
-}
-
-/** Optional details under an issue; click to write or change them, click away to save. */
-function Note({ issue, run }: { issue: Issue; run: Run }) {
-  const [text, setText] = useState<string | null>(null);
-  const save = () => {
-    const value = (text ?? "").trim();
-    setText(null);
-    if (value !== issue.description) run(() => setIssueNoteAction(issue.id, value));
-  };
-  if (text !== null)
-    return (
-      <Textarea
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => e.key === "Escape" && setText(null)}
-        placeholder="Details or notes"
-        maxLength={2000}
-        rows={3}
-        aria-label="Details"
-        className="ml-7 w-[calc(100%-1.75rem)]"
-      />
-    );
-  return issue.description ? (
-    <button type="button" onClick={() => setText(issue.description)} className="ml-7 text-left text-sm whitespace-pre-wrap text-fg-2 hover:text-fg" title="Edit details">
-      {issue.description}
-    </button>
-  ) : (
-    <button type="button" onClick={() => setText("")} className="ml-7 self-start text-xs text-fg-3 hover:text-fg">
-      Add details
-    </button>
-  );
-}
-
-function MediaItem({ media, onRemove }: { media: IssueMedia; onRemove: () => void }) {
-  const label = media.title || new URL(media.url).hostname;
-  return (
-    <span className="group/media relative">
-      <a href={media.url} target="_blank" rel="noreferrer" title={label}>
-        {isImage(media.url) ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={media.url} alt={label} className="h-16 rounded-md border border-line object-cover" />
-        ) : (
-          <span className="inline-flex h-7 max-w-48 items-center gap-1.5 rounded-md border border-line px-2 text-xs text-fg-2 hover:bg-hover">
-            <Link2 className="size-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
-          </span>
-        )}
-      </a>
-      <button
-        type="button"
-        aria-label={`Remove ${label}`}
-        onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 hidden size-4 place-items-center rounded-full bg-surface text-fg-3 shadow group-hover/media:grid hover:text-danger"
-      >
-        <X className="size-3" />
-      </button>
-    </span>
   );
 }
