@@ -1,7 +1,7 @@
 import "server-only";
-import type { DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import type { Actor } from "@/lib/domain";
-import { issueConvertInput, issueInput, type Issue } from "@/lib/issues";
+import { issueConvertInput, issueFixInput, issueInput, issueMediaInput, type Issue } from "@/lib/issues";
 import { can, ForbiddenError } from "@/lib/permissions";
 import { idInput, parse } from "@/lib/validation";
 import { col } from "../collections";
@@ -17,6 +17,10 @@ function toIssue(s: DocumentSnapshot<DocumentData>): Issue {
     robotId: str(d.robotId) || null,
     match: str(d.match),
     fixed: d.fixed === true,
+    fix: str(d.fix),
+    media: Array.isArray(d.media)
+      ? d.media.filter((m: DocumentData) => typeof m?.url === "string").map((m: DocumentData) => ({ url: m.url, title: str(m.title) }))
+      : [],
     taskId: str(d.taskId) || null,
     createdBy: str(d.createdBy),
     createdAt: typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : 0,
@@ -31,13 +35,27 @@ export async function listIssues(_actor: Actor): Promise<Issue[]> {
 /** Anyone on the team can log an issue: it must take seconds. */
 export async function logIssue(actor: Actor, raw: unknown): Promise<void> {
   const input = parse(issueInput, raw);
-  await col("issues").add({ ...input, fixed: false, taskId: null, createdBy: actor.uid, createdAt: now() });
+  await col("issues").add({ ...input, fixed: false, fix: "", media: [], taskId: null, createdBy: actor.uid, createdAt: now() });
 }
 
-export async function setIssueFixed(_actor: Actor, issueId: string, fixed: boolean): Promise<void> {
+export async function setIssueFixed(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
+  const { fixed, fix } = parse(issueFixInput, raw);
   const ref = col("issues").doc(parse(idInput, issueId));
   if (!(await ref.get()).exists) throw new NotFoundError("Issue");
-  await ref.update({ fixed });
+  // Reopening keeps the note, so a fix that did not hold is still on record.
+  await ref.update(fixed ? { fixed, fix } : { fixed });
+}
+
+export async function addIssueMedia(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
+  const media = parse(issueMediaInput, raw);
+  const ref = col("issues").doc(parse(idInput, issueId));
+  if (!(await ref.get()).exists) throw new NotFoundError("Issue");
+  await ref.update({ media: FieldValue.arrayUnion(media) });
+}
+
+export async function removeIssueMedia(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
+  const media = parse(issueMediaInput, raw);
+  await col("issues").doc(parse(idInput, issueId)).update({ media: FieldValue.arrayRemove(media) });
 }
 
 /** The person who logged it, or an executive, can remove it. */

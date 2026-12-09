@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Check, Trash2 } from "lucide-react";
+import { ArrowRight, Check, FileText, Link2, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
-import { convertIssueAction, deleteIssueAction, logIssueAction, setIssueFixedAction } from "@/app/(app)/issues/actions";
+import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueFixedAction } from "@/app/(app)/issues/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -12,7 +12,8 @@ import { EmptyState } from "@/components/ui/misc";
 import { Popover } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import type { Issue } from "@/lib/issues";
+import { drivePickerEnabled, pickDriveFiles } from "@/features/tasks/drive-picker";
+import type { Issue, IssueMedia } from "@/lib/issues";
 
 type Robot = { id: string; name: string; archived: boolean };
 
@@ -97,66 +98,175 @@ export function IssuesView({ issues, robots }: { issues: Issue[]; robots: Robot[
   );
 }
 
-function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: (fn: () => Promise<{ ok: boolean; error?: string }>) => void }) {
+type Run = (fn: () => Promise<{ ok: boolean; error?: string }>) => void;
+const isImage = (url: string) => /\.(png|jpe?g|gif|webp)(\?|#|$)/i.test(url);
+
+function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) {
   const ws = useWorkspace();
+  const toast = useToast();
   const { openTask } = useTaskDialog();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [fixing, setFixing] = useState(false);
+  const [fix, setFix] = useState("");
+  const [link, setLink] = useState<string | null>(null);
   const author = ws.lookup.user(issue.createdBy)?.displayName;
   const canDelete = useCan("task:write") || issue.createdBy === ws.me.uid;
   const meta = [robot, issue.match, author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
 
+  const toggle = () => {
+    if (issue.fixed) return run(() => setIssueFixedAction(issue.id, false));
+    setFixing(true);
+  };
+  const markFixed = () => {
+    setFixing(false);
+    run(() => setIssueFixedAction(issue.id, true, fix));
+    setFix("");
+  };
+  const addLink = () => {
+    const url = (link ?? "").trim();
+    setLink(null);
+    if (url) run(() => addIssueMediaAction(issue.id, { url }));
+  };
+  async function pickDrive() {
+    try {
+      for (const f of await pickDriveFiles(ws.me.email)) await addIssueMediaAction(issue.id, { url: f.url, title: f.name });
+    } catch (e) {
+      if (e instanceof Error && e.message) toast(e.message, "error");
+    }
+  }
+
   return (
-    <li className="group flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 md:px-4">
+    <li className="group flex flex-col gap-2 border-b border-line px-3 py-2.5 last:border-b-0 md:px-4">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={issue.fixed}
+          aria-label={issue.fixed ? "Mark as open" : "Mark as fixed"}
+          onClick={toggle}
+          className={cn("grid size-4 shrink-0 place-items-center rounded-full border", issue.fixed ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent")}
+        >
+          {issue.fixed && <Check className="size-3" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className={cn("text-sm", issue.fixed && "text-fg-3 line-through")}>{issue.text}</p>
+          <p className="truncate text-xs text-fg-3">{meta}</p>
+        </div>
+        {issue.taskId ? (
+          <Button size="sm" variant="ghost" onClick={() => openTask(issue.taskId!)}>
+            Task <ArrowRight />
+          </Button>
+        ) : (
+          !issue.fixed && (
+            <>
+              <button ref={trigger} type="button" popoverTarget={`convert-${issue.id}`} className={buttonClass("ghost", "sm", "opacity-60 group-hover:opacity-100")}>
+                Make task
+              </button>
+              <Popover id={`convert-${issue.id}`} anchor={() => trigger.current} placement="bottom-end" className="w-44">
+                {(close) =>
+                  ws.subteams.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-hover"
+                      onClick={() => {
+                        close();
+                        run(() => convertIssueAction(issue.id, s.id));
+                      }}
+                    >
+                      <SubteamDot color={s.color} />
+                      <span className="truncate">{s.name}</span>
+                    </button>
+                  ))
+                }
+              </Popover>
+            </>
+          )
+        )}
+        {canDelete && (
+          <Button size="icon" variant="ghost" aria-label="Delete issue" onClick={() => run(() => deleteIssueAction(issue.id))} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+
+      {fixing && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            markFixed();
+          }}
+          className="ml-7 flex gap-2"
+        >
+          <Input autoFocus value={fix} onChange={(e) => setFix(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setFixing(false)} placeholder="What fixed it? (optional)" maxLength={1000} aria-label="What fixed it" />
+          <Button type="submit" variant="primary">
+            Fixed
+          </Button>
+        </form>
+      )}
+      {issue.fixed && issue.fix && (
+        <p className="ml-7 text-sm text-fg-2">
+          <span className="font-medium text-fg">Fix:</span> {issue.fix}
+        </p>
+      )}
+
+      <div className="ml-7 flex flex-wrap items-center gap-2">
+        {issue.media.map((m) => (
+          <MediaItem key={m.url} media={m} onRemove={() => run(() => removeIssueMediaAction(issue.id, m))} />
+        ))}
+        {link === null ? (
+          <span className="flex gap-1">
+            {drivePickerEnabled && (
+              <Button size="sm" variant="ghost" onClick={pickDrive}>
+                <FileText />
+                Photo / video
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setLink("")}>
+              <Plus />
+              {drivePickerEnabled ? "Link" : "Photo / video link"}
+            </Button>
+          </span>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addLink();
+            }}
+            className="flex w-full max-w-md gap-2"
+          >
+            <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setLink(null)} placeholder="Paste a link to a photo or video" aria-label="Media link" />
+            <Button type="submit">Add</Button>
+          </form>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function MediaItem({ media, onRemove }: { media: IssueMedia; onRemove: () => void }) {
+  const label = media.title || new URL(media.url).hostname;
+  return (
+    <span className="group/media relative">
+      <a href={media.url} target="_blank" rel="noreferrer" title={label}>
+        {isImage(media.url) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={media.url} alt={label} className="h-16 rounded-md border border-line object-cover" />
+        ) : (
+          <span className="inline-flex h-7 max-w-48 items-center gap-1.5 rounded-md border border-line px-2 text-xs text-fg-2 hover:bg-hover">
+            <Link2 className="size-3.5 shrink-0" />
+            <span className="truncate">{label}</span>
+          </span>
+        )}
+      </a>
       <button
         type="button"
-        role="checkbox"
-        aria-checked={issue.fixed}
-        aria-label={issue.fixed ? "Mark as open" : "Mark as fixed"}
-        onClick={() => run(() => setIssueFixedAction(issue.id, !issue.fixed))}
-        className={cn("grid size-4 shrink-0 place-items-center rounded-full border", issue.fixed ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent")}
+        aria-label={`Remove ${label}`}
+        onClick={onRemove}
+        className="absolute -top-1.5 -right-1.5 hidden size-4 place-items-center rounded-full bg-surface text-fg-3 shadow group-hover/media:grid hover:text-danger"
       >
-        {issue.fixed && <Check className="size-3" />}
+        <X className="size-3" />
       </button>
-      <div className="min-w-0 flex-1">
-        <p className={cn("text-sm", issue.fixed && "text-fg-3 line-through")}>{issue.text}</p>
-        <p className="truncate text-xs text-fg-3">{meta}</p>
-      </div>
-      {issue.taskId ? (
-        <Button size="sm" variant="ghost" onClick={() => openTask(issue.taskId!)}>
-          Task <ArrowRight />
-        </Button>
-      ) : (
-        !issue.fixed && (
-          <>
-            <button ref={trigger} type="button" popoverTarget={`convert-${issue.id}`} className={buttonClass("ghost", "sm", "opacity-60 group-hover:opacity-100")}>
-              Make task
-            </button>
-            <Popover id={`convert-${issue.id}`} anchor={() => trigger.current} placement="bottom-end" className="w-44">
-              {(close) =>
-                ws.subteams.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-hover"
-                    onClick={() => {
-                      close();
-                      run(() => convertIssueAction(issue.id, s.id));
-                    }}
-                  >
-                    <SubteamDot color={s.color} />
-                    <span className="truncate">{s.name}</span>
-                  </button>
-                ))
-              }
-            </Popover>
-          </>
-        )
-      )}
-      {canDelete && (
-        <Button size="icon" variant="ghost" aria-label="Delete issue" onClick={() => run(() => deleteIssueAction(issue.id))} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-          <Trash2 />
-        </Button>
-      )}
-    </li>
+    </span>
   );
 }
