@@ -109,7 +109,7 @@ export function JournalBody({
   );
 }
 
-/** Select some text, then turn it into a task linked in its place. */
+/** Select some text, then turn it into a task: the task link replaces the text. */
 function MakeTask({ editor, newTask }: { editor: Editor; newTask: ReturnType<typeof useTaskDialog>["newTask"] }) {
   return (
     <BubbleMenu
@@ -124,13 +124,13 @@ function MakeTask({ editor, newTask }: { editor: Editor; newTask: ReturnType<typ
           const selected = editor.state.doc.textBetween(from, to, " ");
           newTask({
             title: selected.trim().slice(0, 200),
-            // The note stays; the task link goes right after it. If someone else's edit moved the text
+            // The task link replaces the selected text. If someone else's edit moved the text
             // meanwhile, the link goes where the caret is instead.
             onCreated: (id, title) => {
               const doc = editor.state.doc;
               const still = to <= doc.content.size && doc.textBetween(from, to, " ") === selected;
-              const at = still ? to : editor.state.selection.to;
-              editor.chain().focus().insertContentAt(at, [{ type: "text", text: " " }, ...mention("task", id, title)]).run();
+              const at = still ? { from, to } : editor.state.selection.to;
+              editor.chain().focus().insertContentAt(at, mention("task", id, title)).run();
             },
           });
         }}
