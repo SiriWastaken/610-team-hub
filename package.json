@@ -1,6 +1,6 @@
 {
   "name": "team-hub",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "scripts": {
     "dev": "firebase emulators:exec --only auth,firestore --ui --export-on-exit=.emulator-data $( [ -d .emulator-data ] && echo --import=.emulator-data ) \"npm run seed && next dev\"",
