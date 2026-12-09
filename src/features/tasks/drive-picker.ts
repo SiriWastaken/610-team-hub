@@ -10,6 +10,10 @@ const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const APP_ID = process.env.NEXT_PUBLIC_GOOGLE_APP_ID; // the Cloud project number
 
 export const drivePickerEnabled = Boolean(API_KEY && CLIENT_ID && APP_ID);
+/** Uploading photos and videos needs only the client ID. */
+export const driveUploadEnabled = Boolean(CLIENT_ID);
+/** Optional: a team folder (ideally on a shared drive) that uploads go into. Otherwise the uploader's My Drive. */
+const UPLOAD_FOLDER = process.env.NEXT_PUBLIC_GOOGLE_UPLOAD_FOLDER_ID;
 
 export type PickedFile = { url: string; name: string };
 
@@ -40,7 +44,10 @@ function load(src: string): Promise<void> {
 
 let token: { value: string; expires: number } | null = null;
 
-function accessToken(email: string): Promise<string> {
+/** True when a Drive sign-in is still valid, so an upload can start without a popup. */
+export const hasDriveToken = () => Boolean(token && token.expires > Date.now() + 60_000);
+
+export function accessToken(email: string): Promise<string> {
   if (token && token.expires > Date.now() + 60_000) return Promise.resolve(token.value);
   return new Promise((resolve, reject) => {
     const client = g().google.accounts.oauth2.initTokenClient({
@@ -91,4 +98,33 @@ export async function pickDriveFiles(email: string): Promise<PickedFile[]> {
       .build()
       .setVisible(true);
   });
+}
+
+/** Loads only the sign-in library, for uploads. Call early so the sign-in popup can open straight from a tap. */
+export const preloadDriveSignIn = () => load("https://accounts.google.com/gsi/client");
+
+/**
+ * Uploads a photo, video or any file to Drive and makes it viewable by link, so teammates can open it.
+ * drive.file only lets Team Hub see files it created itself.
+ */
+export async function uploadToDrive(file: File, email: string): Promise<PickedFile> {
+  await preloadDriveSignIn();
+  const auth = { Authorization: `Bearer ${await accessToken(email)}` };
+  const start = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink,name", {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": file.type || "application/octet-stream" },
+    body: JSON.stringify({ name: file.name, ...(UPLOAD_FOLDER ? { parents: [UPLOAD_FOLDER] } : {}) }),
+  });
+  const session = start.headers.get("Location");
+  if (!start.ok || !session) throw new Error("Could not start the upload to Google Drive.");
+  const done = await fetch(session, { method: "PUT", body: file });
+  if (!done.ok) throw new Error("The upload to Google Drive failed. Try again.");
+  const { id, webViewLink, name } = (await done.json()) as { id: string; webViewLink?: string; name: string };
+  // Link-only sharing. A shared drive may refuse this; its own members can still open the file.
+  await fetch(`https://www.googleapis.com/drive/v3/files/${id}/permissions?supportsAllDrives=true`, {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ role: "reader", type: "anyone" }),
+  }).catch(() => {});
+  return { url: webViewLink ?? `https://drive.google.com/file/d/${id}/view`, name };
 }

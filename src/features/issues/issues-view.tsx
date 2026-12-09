@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Check, FileText, Link2, Plus, Trash2, X } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
-import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueFixedAction, setIssueNoteAction } from "@/app/(app)/issues/actions";
+import { ArrowRight, Camera, Check, FileText, Link2, Paperclip, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { addIssueMediaAction, convertIssueAction, deleteIssueAction, logIssueAction, removeIssueMediaAction, setIssueCategoryAction, setIssueFixedAction, setIssueNoteAction } from "@/app/(app)/issues/actions";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/ui/misc";
 import { Popover } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import { useTaskDialog } from "@/features/tasks/task-dialog";
-import { drivePickerEnabled, pickDriveFiles } from "@/features/tasks/drive-picker";
+import { driveUploadEnabled, drivePickerEnabled, hasDriveToken, accessToken, pickDriveFiles, preloadDriveSignIn, uploadToDrive } from "@/features/tasks/drive-picker";
 import { ISSUE_CATEGORIES, ISSUE_CATEGORY_LABELS, type Issue, type IssueCategory, type IssueMedia } from "@/lib/issues";
 
 type Robot = { id: string; name: string; archived: boolean };
@@ -169,7 +169,7 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
   const [link, setLink] = useState<string | null>(null);
   const author = ws.lookup.user(issue.createdBy)?.displayName;
   const canDelete = useCan("task:write") || issue.createdBy === ws.me.uid;
-  const meta = [issue.category ? ISSUE_CATEGORY_LABELS[issue.category] : "", robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
+  const meta = [robot, issue.competition ? (issue.match ? `Match ${issue.match}` : "Competition") : "", author, new Date(issue.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
 
   const toggle = () => {
     if (issue.fixed) return run(() => setIssueFixedAction(issue.id, false));
@@ -185,6 +185,34 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
     setLink(null);
     if (url) run(() => addIssueMediaAction(issue.id, { url }));
   };
+  const camera = useRef<HTMLInputElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => {
+    if (driveUploadEnabled) preloadDriveSignIn().catch(() => {});
+  }, []);
+  // The Google sign-in popup has to open straight from a tap, so the first tap signs in and the next one picks the file.
+  function choose(input: HTMLInputElement | null) {
+    if (hasDriveToken()) return input?.click();
+    accessToken(ws.me.email).then(
+      () => toast("Signed in to Google. Tap again to choose."),
+      (e) => e instanceof Error && e.message && toast(e.message, "error"),
+    );
+  }
+  async function upload(list: FileList | null) {
+    if (!list?.length) return;
+    setUploading(true);
+    try {
+      for (const f of list) {
+        const up = await uploadToDrive(f, ws.me.email);
+        await addIssueMediaAction(issue.id, { url: up.url, title: up.name });
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message) toast(e.message, "error");
+    } finally {
+      setUploading(false);
+    }
+  }
   async function pickDrive() {
     try {
       for (const f of await pickDriveFiles(ws.me.email)) await addIssueMediaAction(issue.id, { url: f.url, title: f.name });
@@ -208,7 +236,22 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
         </button>
         <div className="min-w-0 flex-1">
           <p className={cn("text-sm", issue.fixed && "text-fg-3 line-through")}>{issue.text}</p>
-          <p className="truncate text-xs text-fg-3">{meta}</p>
+          <p className="flex items-center gap-1 text-xs text-fg-3">
+            <select
+              aria-label="Type of problem"
+              value={issue.category ?? ""}
+              onChange={(e) => run(() => setIssueCategoryAction(issue.id, e.target.value || null))}
+              className={cn("field-sizing-content cursor-pointer rounded bg-transparent outline-none hover:bg-hover focus-visible:bg-hover", issue.category ? "font-medium text-fg-2" : "text-fg-3")}
+            >
+              <option value="">No tag</option>
+              {ISSUE_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {ISSUE_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+            <span className="truncate">{meta && `· ${meta}`}</span>
+          </p>
         </div>
         {issue.taskId ? (
           <Button size="sm" variant="ghost" onClick={() => openTask(issue.taskId!)}>
@@ -275,15 +318,30 @@ function Row({ issue, robot, run }: { issue: Issue; robot?: string; run: Run }) 
         ))}
         {link === null ? (
           <span className="flex gap-1">
+            {driveUploadEnabled && (
+              <>
+                {/* capture opens the phone camera, with photo and video; the other input opens Photos or the computer's files. */}
+                <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => void upload(e.target.files).then(() => (e.target.value = ""))} />
+                <input ref={files} type="file" multiple hidden onChange={(e) => void upload(e.target.files).then(() => (e.target.value = ""))} />
+                <Button size="sm" variant="ghost" disabled={uploading} onClick={() => choose(camera.current)}>
+                  <Camera />
+                  {uploading ? "Uploading…" : "Take"}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={uploading} onClick={() => choose(files.current)}>
+                  <Paperclip />
+                  Upload
+                </Button>
+              </>
+            )}
             {drivePickerEnabled && (
               <Button size="sm" variant="ghost" onClick={pickDrive}>
                 <FileText />
-                Photo / video
+                Drive
               </Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => setLink("")}>
               <Plus />
-              {drivePickerEnabled ? "Link" : "Photo / video link"}
+              {driveUploadEnabled || drivePickerEnabled ? "Link" : "Photo / video link"}
             </Button>
           </span>
         ) : (

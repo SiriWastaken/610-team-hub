@@ -66,6 +66,8 @@ Optional. Without these keys the card still takes pasted Drive links. Everything
 
 All three are public values (they reach the browser). With them set, cards get a **Google Drive** button next to **Link**. Picking opens Google's chooser, with a tab for My Drive and one for the team's shared drives; the chosen files are attached as Drive links. Shared drive files appear for anyone who is a member of that shared drive in Google. Untested against real Google: it needs these keys.
 
+**Photo and video upload (issues).** Needs only `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (steps 1 to 3; the Picker API, API key and project number are not needed). The issue log then shows **Take** (opens the phone camera, photo or video) and **Upload** (Photos, or any file on a computer). Files go to Drive under the uploader's account with the `drive.file` scope and are shared as "anyone with the link can view". Optional: `NEXT_PUBLIC_GOOGLE_UPLOAD_FOLDER_ID`, the ID of a folder on a team-owned shared drive, so the files outlive anyone's school account. Untested against real Google.
+
 ## Discord
 
 Without configuration the Discord button opens a preview with Copy. To send directly, set one or both on the server:

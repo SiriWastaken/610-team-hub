@@ -43,6 +43,7 @@ export const issueInput = z.object({
   match: z.string().trim().max(30).default(""),
   description: z.string().trim().max(2000).default(""),
 });
+export const issueCategoryInput = z.object({ category: z.enum(ISSUE_CATEGORIES).nullable() });
 export const issueNoteInput = z.object({ description: z.string().trim().max(2000) });
 export const issueConvertInput = z.object({ issueId: id, subteamId: id });
 export const issueFixInput = z.object({ fixed: z.boolean(), fix: z.string().trim().max(1000).default("") });

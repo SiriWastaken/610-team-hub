@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import type { Actor } from "@/lib/domain";
-import { ISSUE_CATEGORIES, issueConvertInput, issueFixInput, issueInput, issueMediaInput, issueNoteInput, type Issue } from "@/lib/issues";
+import { ISSUE_CATEGORIES, issueConvertInput, issueCategoryInput, issueFixInput, issueInput, issueMediaInput, issueNoteInput, type Issue } from "@/lib/issues";
 import { can, ForbiddenError } from "@/lib/permissions";
 import { idInput, parse } from "@/lib/validation";
 import { col } from "../collections";
@@ -47,6 +47,13 @@ export async function setIssueFixed(_actor: Actor, issueId: string, raw: unknown
   if (!(await ref.get()).exists) throw new NotFoundError("Issue");
   // Reopening keeps the note, so a fix that did not hold is still on record.
   await ref.update(fixed ? { fixed, fix } : { fixed });
+}
+
+export async function setIssueCategory(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
+  const { category } = parse(issueCategoryInput, raw);
+  const ref = col("issues").doc(parse(idInput, issueId));
+  if (!(await ref.get()).exists) throw new NotFoundError("Issue");
+  await ref.update({ category });
 }
 
 export async function setIssueNote(_actor: Actor, issueId: string, raw: unknown): Promise<void> {
