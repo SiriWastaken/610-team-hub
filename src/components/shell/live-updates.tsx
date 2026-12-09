@@ -31,7 +31,9 @@ export function LiveUpdates() {
       lastRefresh = Date.now();
       router.refresh();
     };
-    const refresh = () => {
+    // Open editors hear of a change at once and fetch just what changed; the page refresh follows.
+    const refresh = (name?: string) => {
+      if (name === "journal") window.dispatchEvent(new Event("journal-changed"));
       if (document.hidden || dragging) return void (pending = true);
       clearTimeout(timer);
       timer = setTimeout(() => (dragging ? (pending = true) : run()), DEBOUNCE_MS);
@@ -53,13 +55,13 @@ export function LiveUpdates() {
       source = new EventSource("/api/realtime");
       source.onmessage = (e) => {
         channel?.postMessage(e.data);
-        refresh();
+        refresh(e.data);
       };
       // After a reconnect, catch up on anything missed while the stream was down.
       source.onopen = () => Date.now() - lastRefresh > 2000 && refresh();
     };
     if (channel && navigator.locks) {
-      channel.onmessage = refresh;
+      channel.onmessage = (e) => refresh(e.data);
       // Held until this tab closes; then the browser hands the lock, and the stream, to another tab.
       navigator.locks
         .request(CHANNEL, { signal: stop.signal }, () => {

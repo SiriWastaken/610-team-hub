@@ -23,6 +23,10 @@ describe("mergeText never loses anyone's writing", () => {
     const theirs = base.replace("Shooter", "Shooter: theirs");
     expect(mergeText(base, mine, theirs)).toBe(["Intake", "Shooter: theirs", "Shooter: mine", "Climber", "Notes"].join("\n"));
   });
+  it("keeps both edits when two people type in different places of one line", () => {
+    const line = "The robot drives and shoots";
+    expect(mergeText(line, line.replace("The", "Our"), line + " fast")).toBe("Our robot drives and shoots fast");
+  });
   it("keeps lines both added at the end", () => {
     expect(mergeText("a", "a\nmine", "a\ntheirs")).toBe("a\ntheirs\nmine");
   });

@@ -18,7 +18,7 @@ import { normalizeMarkdown } from "./schema";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
 type Doc = Pick<JournalEntry, "date" | "title" | "body" | "folder" | "visibleTo">;
-const AUTOSAVE_MS = 800;
+const AUTOSAVE_MS = 400;
 
 const docOf = ({ date, title, body, folder, visibleTo }: Doc): Doc => ({ date, title, body: normalizeMarkdown(body), folder, visibleTo });
 const FIELDS = ["date", "title", "folder", "visibleTo"] as const;
@@ -109,14 +109,28 @@ export function JournalEditor({
   }, [entry.id, router, toast, adopt]);
 
   // Someone else saved: merge their version into what is on screen.
+  const receive = useCallback(
+    (entry: JournalEntry) => {
+      if (entry.updatedAt <= savedAtRef.current) return;
+      const theirs = docOf(entry);
+      const base = lastSaved.current;
+      lastSaved.current = theirs;
+      markSaved(entry.updatedAt);
+      adopt(merge(base, latest.current, theirs));
+    },
+    [adopt],
+  );
+  useEffect(() => receive(entry), [entry, receive]);
+
+  // The live stream says an entry changed: fetch just this one (a page refresh is much slower) and merge it.
   useEffect(() => {
-    if (entry.updatedAt <= savedAtRef.current) return;
-    const theirs = docOf(entry);
-    const base = lastSaved.current;
-    lastSaved.current = theirs;
-    markSaved(entry.updatedAt);
-    adopt(merge(base, latest.current, theirs));
-  }, [entry, adopt]);
+    const onChanged = async () => {
+      const res = await fetch(`/api/journal/${entry.id}`, { cache: "no-store" }).catch(() => null);
+      if (res?.ok) receive((await res.json()) as JournalEntry);
+    };
+    window.addEventListener("journal-changed", onChanged);
+    return () => window.removeEventListener("journal-changed", onChanged);
+  }, [entry.id, receive]);
 
   // Debounced autosave after each change.
   useEffect(() => {
