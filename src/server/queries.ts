@@ -3,6 +3,7 @@ import { cache } from "react";
 import { addDays, todayIn } from "@/lib/dates";
 import type { Actor, DateString, Task } from "@/lib/domain";
 import { sortAgenda } from "@/lib/agenda";
+import { sortByName, sortProjects, sortSubteams } from "@/lib/ordering";
 import { assertCan, can, canSee } from "@/lib/permissions";
 import {
   col,
@@ -27,8 +28,8 @@ import { db } from "./firebase-admin";
 // React `cache` dedupes identical reads within one request (layout + page share them).
 
 export const listSubteams = cache(async (_actor: Actor) => {
-  const snap = await col("subteams").orderBy("order").get();
-  return snap.docs.map(toSubteam);
+  const snap = await col("subteams").get();
+  return sortSubteams(snap.docs.map(toSubteam));
 });
 
 export const getSubteam = cache(async (_actor: Actor, id: string) => {
@@ -37,8 +38,8 @@ export const getSubteam = cache(async (_actor: Actor, id: string) => {
 });
 
 export const listUsers = cache(async (_actor: Actor) => {
-  const snap = await col("users").orderBy("displayName").get();
-  return snap.docs.map(toUser);
+  const snap = await col("users").get();
+  return sortByName(snap.docs.map(toUser));
 });
 
 export const getPhases = cache(async (_actor: Actor) => toPhases((await col("settings").doc("app").get()).get("phases")));
@@ -46,8 +47,8 @@ export const getPhases = cache(async (_actor: Actor) => toPhases((await col("set
 export const getDiscordSettings = cache(async (_actor: Actor) => toDiscordSettings((await col("settings").doc("app").get()).get("discord")));
 
 export const listProjects = cache(async (_actor: Actor) => {
-  const snap = await col("projects").orderBy("name").get();
-  return snap.docs.map(toProject);
+  const [snap, subteams] = await Promise.all([col("projects").get(), listSubteams(_actor)]);
+  return sortProjects(snap.docs.map(toProject), subteams);
 });
 
 export const listTasksForSubteam = cache(async (_actor: Actor, subteamId: string) => {

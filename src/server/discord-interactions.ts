@@ -2,6 +2,7 @@ import "server-only";
 import { parseDateInput, todayIn } from "@/lib/dates";
 import { formatDueSoon, formatTaskSummary, splitForDiscord } from "@/lib/discord-format";
 import type { Actor, Subteam } from "@/lib/domain";
+import { sortSubteams } from "@/lib/ordering";
 import { ForbiddenError } from "@/lib/permissions";
 import { ValidationError } from "@/lib/validation";
 import { col, toProject, toSubteam, toTask, toUser } from "./collections";
@@ -50,7 +51,7 @@ export const isPublic = (i: Interaction) => i.data?.name === "tasks" && ["board"
 /** The flags Discord expects on the deferred reply and on every message after it. */
 export const flagsFor = (i: Interaction) => (isPublic(i) ? 0 : EPHEMERAL);
 
-const subteams = async () => (await col("subteams").orderBy("order").get()).docs.map(toSubteam);
+const subteams = async () => sortSubteams((await col("subteams").get()).docs.map(toSubteam));
 const names = async () => {
   const [users, projects] = await Promise.all([col("users").select("displayName").get(), col("projects").select("name").get()]);
   return {

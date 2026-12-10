@@ -1,4 +1,5 @@
 import "server-only";
+import { sortSubteams } from "@/lib/ordering";
 import { dayOfWeek, minutesIntoDay, todayIn } from "@/lib/dates";
 import { formatDueSoon } from "@/lib/discord-format";
 import { formatReminder, nextExecMeeting, reminderDue } from "@/lib/exec-reminder";
@@ -16,14 +17,14 @@ export async function runDigest(): Promise<number> {
   if (minutesIntoDay() < DIGEST_HOUR * 60 || (await state().get()).get("lastDigest") === today) return 0;
   await state().set({ lastDigest: today }, { merge: true });
   const [subteams, users, projects, tasks] = await Promise.all([
-    col("subteams").orderBy("order").get(),
+    col("subteams").get(),
     col("users").select("displayName").get(),
     col("projects").select("name").get(),
     col("tasks").get(),
   ]);
   const all = tasks.docs.map(toTask);
   let posted = 0;
-  for (const s of subteams.docs.map(toSubteam)) {
+  for (const s of sortSubteams(subteams.docs.map(toSubteam))) {
     const text = formatDueSoon({
       subteamName: s.name,
       tasks: all.filter((t) => t.subteamId === s.id),
