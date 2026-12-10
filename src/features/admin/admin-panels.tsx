@@ -327,13 +327,13 @@ export function DiscordPanel({ settings }: { settings: DiscordSettings }) {
 }
 
 /** Named stretches of the season. They show as colored bands on the timeline, which can also group by them. */
-export function PhasesPanel() {
+export function PhasesPanel({ id = "phases" }: { id?: string } = {}) {
   const { phases } = useWorkspace();
   const { pending, run } = useRun();
   const [editing, setEditing] = useState<Phase | "new" | null>(null);
   const save = (next: Phase[], done: string, after?: () => void) => run(() => savePhasesAction(next), done, after);
   return (
-    <section id="phases">
+    <section id={id}>
       <SectionHeading
         action={
           <Button size="sm" onClick={() => setEditing("new")}>

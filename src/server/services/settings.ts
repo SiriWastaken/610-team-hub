@@ -9,7 +9,7 @@ import { audit } from "./common";
 
 /** Replaces the season phases. Admins and mentors only; the whole list is saved at once. */
 export async function savePhases(actor: Actor, raw: unknown): Promise<void> {
-  assertCan(actor.role, "settings:manage", actor.admin);
+  assertCan(actor.role, "phase:manage", actor.admin);
   const phases = parse(phasesInput, raw).map((p) => ({ ...p, id: p.id || randomUUID().slice(0, 8) }));
   const batch = db().batch();
   batch.set(col("settings").doc("app"), { phases }, { merge: true });

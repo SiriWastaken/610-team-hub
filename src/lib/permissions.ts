@@ -23,6 +23,8 @@ const REQUIRED_ROLE = {
   "resource:manage": "executive",
   "journal:write": "executive",
   "discord:send": "executive",
+  // Season phases: executives can add and edit the named stretches shown on the timeline.
+  "phase:manage": "executive",
   "settings:manage": "mentor",
   "subteam:manage": "mentor",
   "subteam:delete": "mentor",

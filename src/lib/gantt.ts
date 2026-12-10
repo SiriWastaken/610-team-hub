@@ -165,25 +165,23 @@ export function withGanttOrder(tasks: Task[], ids: string[]): Task[] {
 }
 
 /**
- * A flowchart-style dependency connector: right-angle steps only, drawn centre to centre. If the next task
- * starts after this one ends: right from the end of the bar, down (or up), then right into the start of the
- * next bar. Otherwise it leaves from the start of this bar, steps out to the left of both, drops, and runs
- * right into the start of the next bar.
+ * A flowchart-style dependency connector with one rule for every task: it leaves the end of the predecessor,
+ * steps right, drops (or rises) to the row of the next task, and runs right into the start of its bar. Right
+ * angles only. When the next bar starts too soon for that, it drops just under the predecessor, runs left
+ * along the row gap, then drops into the next row. Connectors into one bar share their last vertical.
  */
-export function arrowPath(from: GanttBar, to: GanttBar, dayWidth: number, row: number, spread = 0): string {
+export function arrowPath(from: GanttBar, to: GanttBar, dayWidth: number, row: number): string {
   const left = (b: GanttBar) => (b.milestone ? (b.start + 0.5) * dayWidth - 8 : b.start * dayWidth + 1);
   const right = (b: GanttBar) => (b.milestone ? (b.start + 0.5) * dayWidth + 8 : (b.end + 1) * dayWidth - 1);
+  const dir = to.row >= from.row ? 1 : -1;
   const y1 = from.row * row + row / 2;
   const y2 = to.row * row + row / 2;
   const xs = left(to);
   const x1 = right(from);
-  if (xs - x1 >= 8) {
-    const xm = x1 + Math.min(6, (xs - x1) / 2) + spread;
-    return `M${x1} ${y1} H${xm} V${y2} H${xs}`;
-  }
-  const x0 = left(from);
-  const xm = Math.min(x0, xs) - 8 + spread;
-  return `M${x0} ${y1} H${xm} V${y2} H${xs}`;
+  const gap = 6;
+  if (xs - gap >= x1 + gap) return `M${x1} ${y1} H${xs - gap} V${y2} H${xs}`;
+  const ym = y1 + (row / 2) * dir;
+  return `M${x1} ${y1} H${x1 + gap} V${ym} H${xs - gap} V${y2} H${xs}`;
 }
 
 /** The first phase that contains `date`. */

@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { CalendarRange, Check, ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
+import { PhasesPanel } from "@/features/admin/admin-panels";
 import { PriorityIcon, PriorityTag, StatusIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { arrangeTasksAction, setTaskStatusAction } from "@/app/actions";
@@ -21,10 +23,12 @@ import { useRowDrag } from "./row-drag";
 const ZOOMS = {
   weeks: { label: "Weeks", dayWidth: 36, days: 42, step: 7 },
   months: { label: "Months", dayWidth: 14, days: 120, step: 28 },
-  season: { label: "Season", dayWidth: 6, days: 210, step: 56 },
+  season: { label: "Season", dayWidth: 6, days: 210, step: 0 },
 } as const;
 /** "All" fits every dated task on one screen, however far apart they are. */
 type Zoom = keyof typeof ZOOMS | "all";
+/** Season zoom runs from this week to here and no further. */
+const SEASON_END = "2027-05-10";
 const ROW = 32;
 const HEADER = 44;
 /** The phase strip under the month names. */
@@ -45,6 +49,8 @@ export function TimelineView() {
     return id && ws.projects.some((p) => p.id === id) ? id : "all";
   });
   const [byPhase, setByPhase] = useState(false);
+  const [editPhases, setEditPhases] = useState(false);
+  const canPhases = useCan("phase:manage");
   const [hideDone, setHideDone] = useState(false);
   const phases = ws.phases;
   // The width available to the date grid, for the All zoom.
@@ -98,7 +104,11 @@ export function TimelineView() {
       (!hideDone || t.status !== "completed"),
   );
   const fit = zoom === "all" ? fitRange(tasks, ws.today) : null;
-  const range = fit ?? { from, days: ZOOMS[zoom as keyof typeof ZOOMS].days };
+  const range =
+    fit ??
+    (zoom === "season"
+      ? { from, days: Math.max(28, diffDays(from, SEASON_END) + 1) }
+      : { from, days: ZOOMS[zoom as keyof typeof ZOOMS].days });
   const nameWidth = viewWidth >= 640 ? 288 : 144;
   const dayWidth = fit ? Math.max(0.05, (viewWidth - nameWidth - 2) / fit.days) : ZOOMS[zoom as keyof typeof ZOOMS].dayWidth;
   const grouping = byPhase && phases.length > 0 ? phases : undefined;
@@ -149,6 +159,12 @@ export function TimelineView() {
                 </option>
               ))}
           </Select>
+          {canPhases && (
+            <Button size="sm" variant="ghost" onClick={() => setEditPhases(true)}>
+              <CalendarRange />
+              Phases
+            </Button>
+          )}
           {phases.length > 0 && (
             <button
               type="button"
@@ -188,6 +204,12 @@ export function TimelineView() {
           </div>
         </div>
       </div>
+
+      {editPhases && (
+        <Dialog open onClose={() => setEditPhases(false)} title="Season phases" footer={<Button onClick={() => setEditPhases(false)}>Done</Button>}>
+          <PhasesPanel id="timeline-phases" />
+        </Dialog>
+      )}
 
       {totalRows === 0 ? (
         <EmptyState
@@ -497,10 +519,7 @@ function Dependencies({
   return (
     <svg className="pointer-events-none absolute inset-0 z-[2]" width={width} height={height} aria-hidden>
       {layout.map(({ from, to }) => {
-        // Several connectors into one bar run a few pixels apart so each stays visible.
-        const into = layout.filter((l) => l.to === to);
-        const spread = (into.findIndex((l) => l.from === from) - (into.length - 1) / 2) * 5;
-        const d = arrowPath(from, to, dayWidth, ROW, spread);
+        const d = arrowPath(from, to, dayWidth, ROW);
         // Red for a scheduling conflict, and along the critical path.
         const color = `var(--sub-${ws.lookup.subteam(from.task.subteamId)?.color ?? "slate"})`;
         const late = (from.critical && to.critical) || Boolean(from.task.dueDate && to.task.startDate && from.task.dueDate >= to.task.startDate);

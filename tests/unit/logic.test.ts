@@ -134,8 +134,8 @@ describe("gantt layout", () => {
     const [from, over, to] = buildGantt([a, later, overlap], [], "2027-01-03", 14, TODAY).groups[0].bars;
     // After A ends: right from its end, down two rows, right into the start of the next bar.
     expect(arrowPath(from, to, 36, 32)).toMatch(/^M\d+ 16 H\d+ V80 H\d+$/);
-    // Overlapping: out from the start of A, left of both bars, down, then right into the next bar.
-    expect(arrowPath(from, over, 36, 32)).toMatch(/^M\d+ 16 H\d+ V48 H\d+$/);
+    // Starts too soon for that: same exit, drop under A, run left along the row gap, then down into the next bar.
+    expect(arrowPath(from, over, 36, 32)).toMatch(/^M\d+ 16 H\d+ V32 H\d+ V48 H\d+$/);
   });
   it("draws only tasks an executive marked as critical in red, and counts unfinished tasks waiting on each", () => {
     const design = task({ title: "Design", startDate: "2027-01-03", dueDate: "2027-01-06", critical: true });
