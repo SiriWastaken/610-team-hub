@@ -14,7 +14,7 @@ export interface ProjectProgress {
 export function buildOverview(tasks: Task[], projects: Project[], today: DateString, me: string) {
   const open = tasks.filter((t) => t.status !== "completed");
   const soon = addDays(today, 7);
-  const byDue = (a: Task, b: Task) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
+  const byDue = (a: Task, b: Task) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"); // undated last
   const progress: ProjectProgress[] = projects
     .filter((p) => !p.archived)
     .map((project) => {
