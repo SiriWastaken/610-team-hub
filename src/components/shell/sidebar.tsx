@@ -20,6 +20,7 @@ import { useEffect, useTransition, type ReactNode } from "react";
 import { setThemeAction } from "@/app/actions";
 import { cn } from "@/components/ui/cn";
 import { Avatar, Logo, SubteamDot } from "@/components/ui/icons";
+import { FeedbackFooter } from "@/features/feedback/feedback-footer";
 import { DiscordLinkButton } from "@/features/discord/link-dialog";
 import { APP_VERSION } from "@/lib/version";
 import { Kbd } from "@/components/ui/misc";
@@ -138,6 +139,8 @@ export function Sidebar({ openCounts }: { openCounts: Record<string, number> }) 
             </div>
           )}
         </nav>
+
+        <FeedbackFooter />
 
         <div className="flex shrink-0 items-center gap-2 border-t border-line p-2">
           <Avatar name={me.displayName} photoURL={me.photoURL} size={24} />

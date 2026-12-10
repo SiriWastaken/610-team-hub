@@ -28,9 +28,9 @@ export function FeedbackFooter() {
   }
 
   return (
-    <footer className="flex justify-end px-3 pb-2 text-xs text-fg-3 md:px-5">
-      {open ? (
-        <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-2">
+    <div className="relative shrink-0 px-2 pb-1">
+      {open && (
+        <form onSubmit={submit} className="absolute bottom-full left-2 z-50 mb-1 flex w-72 flex-col gap-2 rounded-md border border-line bg-surface p-2 shadow-lg">
           <Textarea
             autoFocus
             rows={2}
@@ -52,12 +52,11 @@ export function FeedbackFooter() {
             </Button>
           </div>
         </form>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 hover:text-fg">
-          <MessageSquare className="size-3.5" />
+      )}
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex h-7 w-full items-center gap-2.5 rounded-md px-2 text-sm text-fg-3 hover:bg-hover hover:text-fg">
+          <MessageSquare className="size-4" />
           Send feedback
         </button>
-      )}
-    </footer>
+    </div>
   );
 }
