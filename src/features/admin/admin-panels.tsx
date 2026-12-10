@@ -25,6 +25,7 @@ import { Avatar, SubteamDot } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTimestamp } from "@/lib/dates";
+import { groupAudit, type AuditGroup } from "@/lib/audit-groups";
 import {
   ROLE_LABELS,
   ROLES,
@@ -610,23 +611,49 @@ function DeleteSubteamDialog({ subteam, onClose }: { subteam: Subteam; onClose: 
 }
 
 export function AuditPanel({ entries }: { entries: AuditLogEntry[] }) {
+  const groups = groupAudit(entries);
   return (
     <section id="audit">
       <SectionHeading>Audit log</SectionHeading>
-      {entries.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="py-2 text-sm text-fg-2">Administrative actions such as role changes, deletions, and invitations are recorded here.</p>
       ) : (
         <ul className="text-sm">
-          {entries.map((e) => (
-            <li key={e.id} className="flex gap-3 border-b border-line py-2 last:border-b-0">
-              <span className="tabular w-28 shrink-0 text-xs text-fg-3">{formatTimestamp(e.createdAt)}</span>
-              <span className="min-w-0">
-                <span className="font-medium">{e.actorName}</span> <span className="text-fg-2">{e.summary.charAt(0).toLowerCase() + e.summary.slice(1)}</span>
-              </span>
+          {groups.map((g) => (
+            <li key={g.key} className="border-b border-line py-1 last:border-b-0">
+              {g.entries.length === 1 ? (
+                <div className="flex gap-3">
+                  <AuditRow g={g} />
+                </div>
+              ) : (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none gap-3">
+                    <AuditRow g={g} />
+                  </summary>
+                  <ul className="mb-1 ml-[6.5rem] text-xs text-fg-3">
+                    {g.entries.map((e) => (
+                      <li key={e.id} className="truncate">
+                        <span className="tabular">{formatTimestamp(e.createdAt)}</span> · {e.summary}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function AuditRow({ g }: { g: AuditGroup }) {
+  return (
+    <>
+      <span className="tabular w-28 shrink-0 text-xs text-fg-3">{formatTimestamp(g.entries[0].createdAt)}</span>
+      <span className="min-w-0 truncate">
+        <span className="font-medium">{g.actorName}</span> <span className="text-fg-2">{g.summary}</span>
+      </span>
+    </>
   );
 }
