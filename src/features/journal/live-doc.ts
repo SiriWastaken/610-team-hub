@@ -66,8 +66,11 @@ export function connectLiveDoc(entryId: string, doc: Y.Doc, onStatus: (s: LiveSt
       };
       if (pending.length) void send();
       let first = true;
+      // Metadata changes are included so the "confirmed by the server" event arrives even when nothing new
+      // does: reopening an entry first answers from the browser's cache, and would otherwise never finish.
       stop = onSnapshot(
         updates,
+        { includeMetadataChanges: true },
         (snap) => {
           for (const change of snap.docChanges())
             if (change.type === "added" && !change.doc.metadata.hasPendingWrites) Y.applyUpdate(doc, change.doc.get("u").toUint8Array(), REMOTE);

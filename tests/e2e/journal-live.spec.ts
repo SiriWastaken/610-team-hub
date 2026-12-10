@@ -128,3 +128,23 @@ test("right-click an entry in the list to move it to a folder or delete it, with
     await adminDb().recursiveDelete(b);
   }
 });
+
+test("switching between entries and back opens each one every time", async ({ page }) => {
+  const a = adminDb().collection("journal").doc();
+  const b = adminDb().collection("journal").doc();
+  await a.set(entryDoc("Text of alpha", "Alpha"));
+  await b.set(entryDoc("Text of beta", "Beta"));
+  try {
+    await login(page, "exec");
+    await page.goto(`/journal/${a.id}`);
+    const list = page.getByRole("navigation", { name: "Journal entries" });
+    const entry = page.getByLabel("Entry", { exact: true });
+    for (const [link, text] of [["Beta", "beta"], ["Alpha", "alpha"], ["Beta", "beta"], ["Alpha", "alpha"]]) {
+      await list.getByRole("link", { name: new RegExp(link) }).click();
+      await expect(entry).toContainText(`Text of ${text}`);
+    }
+  } finally {
+    await adminDb().recursiveDelete(a);
+    await adminDb().recursiveDelete(b);
+  }
+});
