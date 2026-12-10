@@ -27,3 +27,9 @@ export function sortProjects<T extends Pick<Project, "name" | "subteamId">>(proj
 /** People A to Z, ignoring case (the database sorts capitals before lowercase). */
 export const sortByName = <T extends { displayName: string }>(people: T[]): T[] =>
   [...people].sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" }));
+
+/** For a project picker on a task: the task's own subteam's projects first, then teamwide ones, then the rest (already in workflow order). */
+export function projectsForSubteam<T extends Pick<Project, "subteamId">>(projects: T[], subteamId: string | null): T[] {
+  const rank = (p: T) => (p.subteamId === subteamId ? 0 : p.subteamId === null ? 1 : 2);
+  return [...projects].sort((a, b) => rank(a) - rank(b));
+}

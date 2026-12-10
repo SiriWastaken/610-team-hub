@@ -19,7 +19,9 @@ export function ProjectList() {
   const ws = useWorkspace();
   const canEdit = useCan("project:write");
   const [editing, setEditing] = useState<Project | "new" | null>(null);
-  const progress = buildOverview(ws.tasks, ws.projects, ws.today, ws.me.uid).progress;
+  const position = new Map(ws.projects.map((p, i) => [p.id, i]));
+  // Same logical order as everywhere else, not whichever deadline is nearest.
+  const progress = buildOverview(ws.tasks, ws.projects, ws.today, ws.me.uid).progress.sort((a, b) => (position.get(a.project.id) ?? 0) - (position.get(b.project.id) ?? 0));
   const archived = ws.projects.filter((p) => p.archived);
 
   return (

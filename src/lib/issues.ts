@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const ISSUE_CATEGORIES = ["mechanical", "software", "electrical", "print"] as const;
+export const ISSUE_CATEGORIES = ["mechanical", "electrical", "software", "print"] as const;
 export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
 export const ISSUE_CATEGORY_LABELS: Record<IssueCategory, string> = { mechanical: "Mechanical", software: "Software", electrical: "Electrical", print: "3D print break" };
 

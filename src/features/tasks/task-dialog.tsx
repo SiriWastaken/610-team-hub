@@ -1,5 +1,6 @@
 "use client";
 
+import { projectsForSubteam } from "@/lib/ordering";
 import { CalendarDays, Check, SquareCheckBig, FileText, FolderKanban, GitBranch, Link2, MessageSquare, Paperclip, Plus, Trash2, UserPlus, X } from "lucide-react";
 import {
   createContext,
@@ -166,7 +167,7 @@ function NewTask({ defaults, onCreated, onClose }: { defaults: TaskDefaults; onC
           <Field label="Project" htmlFor="new-project">
             <Select id="new-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">No project</option>
-              {ws.projects
+              {projectsForSubteam(ws.projects, subteamId)
                 .filter((p) => !p.archived)
                 .map((p) => (
                   <option key={p.id} value={p.id}>
@@ -347,7 +348,7 @@ function Card({ task: serverTask, section, onClose }: { task: Task; section?: Ca
                     onChange={(e) => save({ projectId: e.target.value || null })}
                   >
                     <option value="">No project</option>
-                    {ws.projects
+                    {projectsForSubteam(ws.projects, task.subteamId)
                       .filter((p) => !p.archived || p.id === task.projectId)
                       .map((p) => (
                         <option key={p.id} value={p.id}>
