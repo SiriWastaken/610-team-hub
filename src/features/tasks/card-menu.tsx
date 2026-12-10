@@ -127,7 +127,7 @@ function Items({ target, close, onMove }: { target: CardMenuTarget; close: () =>
           ))}
           <Divider label="Priority" />
           <div role="group" aria-label="Priority" className="grid grid-cols-4 gap-0.5 px-0.5">
-            {TASK_PRIORITIES.map((p) => (
+            {[...TASK_PRIORITIES].reverse().map((p) => (
               <button
                 key={p}
                 type="button"

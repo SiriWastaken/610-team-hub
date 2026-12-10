@@ -389,7 +389,7 @@ function Card({ task: serverTask, section, onClose }: { task: Task; section?: Ca
           </Field>
           <Field label="Priority" htmlFor="card-priority">
             <Select id="card-priority" disabled={!canEdit} value={task.priority} onChange={(e) => save({ priority: e.target.value as Task["priority"] })}>
-              {TASK_PRIORITIES.map((p) => (
+              {[...TASK_PRIORITIES].reverse().map((p) => (
                 <option key={p} value={p}>
                   {PRIORITY_LABELS[p]}
                 </option>
