@@ -30,8 +30,11 @@ const ZOOMS = {
 type Zoom = keyof typeof ZOOMS | "all" | "custom";
 /** The longest custom range, so a mistyped year cannot build millions of days. */
 const MAX_CUSTOM_DAYS = 1100;
-/** Season zoom runs from this week to here and no further. */
-const SEASON_END = "2027-05-10";
+/** Season zoom always spans Jan 5 to May 10 of the season year (the next one once May is over). */
+function seasonRange(today: string) {
+  const year = Number(today.slice(0, 4)) + (today.slice(5) > "05-10" ? 1 : 0);
+  return { from: `${year}-01-05`, to: `${year}-05-10` };
+}
 const ROW = 32;
 const HEADER = 44;
 /** The phase strip under the month names. */
@@ -107,13 +110,14 @@ export function TimelineView() {
       (project === "all" || t.projectId === project) &&
       (!hideDone || t.status !== "completed"),
   );
+  const season = seasonRange(ws.today);
   const fit = zoom === "all" ? fitRange(tasks, ws.today) : null;
   const range =
     fit ??
     (zoom === "custom"
       ? { from: custom.from, days: Math.min(MAX_CUSTOM_DAYS, diffDays(custom.from, custom.to) + 1) }
       : zoom === "season"
-      ? { from, days: Math.max(28, diffDays(from, SEASON_END) + 1) }
+      ? { from: season.from, days: diffDays(season.from, season.to) + 1 }
       : { from, days: ZOOMS[zoom as keyof typeof ZOOMS].days });
   const nameWidth = viewWidth >= 640 ? 288 : 144;
   const fitted = Math.max(0.05, (viewWidth - nameWidth - 2) / range.days);
