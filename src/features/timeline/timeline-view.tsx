@@ -6,6 +6,7 @@ import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, typ
 import { useCan, useWorkspace } from "@/components/shell/workspace";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
 import { PhasesPanel } from "@/features/admin/admin-panels";
@@ -26,7 +27,9 @@ const ZOOMS = {
   season: { label: "Season", dayWidth: 6, days: 210, step: 0 },
 } as const;
 /** "All" fits every dated task on one screen, however far apart they are. */
-type Zoom = keyof typeof ZOOMS | "all";
+type Zoom = keyof typeof ZOOMS | "all" | "custom";
+/** The longest custom range, so a mistyped year cannot build millions of days. */
+const MAX_CUSTOM_DAYS = 1100;
 /** Season zoom runs from this week to here and no further. */
 const SEASON_END = "2027-05-10";
 const ROW = 32;
@@ -42,6 +45,7 @@ export function TimelineView() {
   const canCreate = useCan("task:create");
   const params = useSearchParams();
   const [zoom, setZoom] = useState<Zoom>("weeks");
+  const [custom, setCustom] = useState<{ from: string; to: string }>({ from: "", to: "" });
   const [from, setFrom] = useState(() => addDays(startOfWeek(ws.today), -7));
   const [subteam, setSubteam] = useState("all");
   const [project, setProject] = useState(() => {
@@ -106,11 +110,14 @@ export function TimelineView() {
   const fit = zoom === "all" ? fitRange(tasks, ws.today) : null;
   const range =
     fit ??
-    (zoom === "season"
+    (zoom === "custom"
+      ? { from: custom.from, days: Math.min(MAX_CUSTOM_DAYS, diffDays(custom.from, custom.to) + 1) }
+      : zoom === "season"
       ? { from, days: Math.max(28, diffDays(from, SEASON_END) + 1) }
       : { from, days: ZOOMS[zoom as keyof typeof ZOOMS].days });
   const nameWidth = viewWidth >= 640 ? 288 : 144;
-  const dayWidth = fit ? Math.max(0.05, (viewWidth - nameWidth - 2) / fit.days) : ZOOMS[zoom as keyof typeof ZOOMS].dayWidth;
+  const fitted = Math.max(0.05, (viewWidth - nameWidth - 2) / range.days);
+  const dayWidth = fit ? fitted : zoom === "custom" ? Math.min(36, Math.max(2, fitted)) : ZOOMS[zoom as keyof typeof ZOOMS].dayWidth;
   const grouping = byPhase && phases.length > 0 ? phases : undefined;
   const layout = useMemo(
     () => buildGantt(tasks, ws.projects, range.from, range.days, ws.today, grouping),
@@ -120,7 +127,7 @@ export function TimelineView() {
   const width = range.days * dayWidth;
   const todayX = diffDays(range.from, ws.today) * dayWidth;
   const header = HEADER + (phases.length > 0 ? PHASE_STRIP : 0);
-  const step = zoom === "all" ? 0 : ZOOMS[zoom].step;
+  const step = zoom === "all" || zoom === "custom" ? 0 : ZOOMS[zoom].step;
   const label = `${formatDate(range.from)} to ${formatDate(addDays(range.from, range.days - 1))}`;
 
   return (
@@ -137,9 +144,15 @@ export function TimelineView() {
             <ChevronRight />
           </Button>
         </div>
-        <span className="text-sm font-medium">
-          {label}
-        </span>
+        {zoom === "custom" ? (
+          <div className="flex items-center gap-1.5 text-sm">
+            <DatePicker id="tl-from" label="Start date" clearable={false} variant="quiet" value={custom.from} onChange={(v) => v && setCustom({ from: v, to: v > custom.to ? v : custom.to })} />
+            to
+            <DatePicker id="tl-to" label="End date" clearable={false} variant="quiet" value={custom.to} min={custom.from} onChange={(v) => v && setCustom({ ...custom, to: v })} />
+          </div>
+        ) : (
+          <span className="text-sm font-medium">{label}</span>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)} className="h-7 w-auto max-w-48 text-sm">
             <option value="all">All subteams</option>
@@ -190,15 +203,18 @@ export function TimelineView() {
             Hide completed
           </button>
           <div role="group" aria-label="Zoom" className="flex rounded-md border border-line-strong p-0.5">
-            {([...Object.keys(ZOOMS), "all"] as Zoom[]).map((k) => (
+            {([...Object.keys(ZOOMS), "all", "custom"] as Zoom[]).map((k) => (
               <button
                 key={k}
                 type="button"
                 aria-pressed={zoom === k}
-                onClick={() => setZoom(k)}
+                onClick={() => {
+                  if (k === "custom" && !custom.from) setCustom({ from: range.from, to: addDays(range.from, range.days - 1) });
+                  setZoom(k);
+                }}
                 className={cn("h-6 rounded px-2 text-xs", zoom === k ? "bg-active font-medium text-fg" : "text-fg-2 hover:text-fg")}
               >
-                {k === "all" ? "All" : ZOOMS[k].label}
+                {k === "all" ? "All" : k === "custom" ? "Custom" : ZOOMS[k].label}
               </button>
             ))}
           </div>
