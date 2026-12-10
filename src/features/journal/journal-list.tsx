@@ -81,7 +81,9 @@ export function JournalList({ entries, canWrite }: { entries: JournalEntry[]; ca
     flushSync(() => setMenu({ entry, anchor: pointAt(e.clientX, e.clientY) }));
     const el = document.getElementById(MENU_ID);
     if (el?.matches(":popover-open")) el.hidePopover();
-    el?.showPopover();
+    // On a Mac the menu event fires on mouse-down; wait for release or that mouse-up dismisses the popover.
+    if (e.buttons !== 0) window.addEventListener("pointerup", () => setTimeout(() => el?.showPopover()), { once: true, capture: true });
+    else el?.showPopover();
   }
   function remove(entry: JournalEntry) {
     start(async () => {
