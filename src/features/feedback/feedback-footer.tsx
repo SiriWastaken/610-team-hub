@@ -28,9 +28,9 @@ export function FeedbackFooter() {
   }
 
   return (
-    <footer className="border-t border-line px-3 py-1.5 text-xs text-fg-3 md:px-5">
+    <footer className="flex justify-end px-3 pb-2 text-xs text-fg-3 md:px-5">
       {open ? (
-        <form onSubmit={submit} className="flex items-start gap-2">
+        <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-2">
           <Textarea
             autoFocus
             rows={2}
@@ -42,14 +42,15 @@ export function FeedbackFooter() {
             }}
             placeholder="What's broken or could be better? (Cmd+Enter to send)"
             aria-label="Feedback"
-            className="flex-1"
           />
-          <Button type="submit" variant="primary" disabled={pending || !message.trim()}>
-            Send
-          </Button>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={pending || !message.trim()}>
+              Send
+            </Button>
+          </div>
         </form>
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 hover:text-fg">
