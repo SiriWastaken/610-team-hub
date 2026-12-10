@@ -394,14 +394,17 @@ function DateHeader({ from, days, dayWidth, today, phases }: { from: string; day
             const [a, b] = [Math.max(0, diffDays(from, p.startDate)), Math.min(days, diffDays(from, p.endDate) + 1)];
             if (b <= a) return null;
             return (
-              <span
-                key={p.id}
-                title={`${p.name}, ${formatDate(p.startDate)} to ${formatDate(p.endDate)}`}
-                className="absolute top-0.5 truncate rounded-sm px-1.5 text-2xs leading-4 font-medium"
-                style={{ left: a * dayWidth, width: (b - a) * dayWidth - 1, background: tint(p.color, 30), color: "var(--fg)" }}
-              >
-                {p.name}
-              </span>
+              <div key={p.id} className="group absolute top-0.5 hover:z-10" style={{ left: a * dayWidth, width: (b - a) * dayWidth - 1 }}>
+                <span className="block truncate rounded-sm px-1.5 text-2xs leading-4 font-medium" style={{ background: tint(p.color, 30), color: "var(--fg)" }}>
+                  {p.name}
+                </span>
+                <div role="tooltip" className="pointer-events-none absolute top-full left-0 mt-1 hidden w-max max-w-64 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs shadow-lg group-hover:block">
+                  <div className="font-medium text-fg">{p.name}</div>
+                  <div className="tabular text-fg-2">
+                    {formatDate(p.startDate)} to {formatDate(p.endDate)}, {p.endDate.slice(0, 4)}
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>
