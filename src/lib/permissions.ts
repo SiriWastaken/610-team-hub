@@ -32,6 +32,7 @@ const REQUIRED_ROLE = {
   "user:rename": "mentor",
   "invitation:manage": "mentor",
   "audit:read": "mentor",
+  "feedback:manage": "mentor",
 } as const satisfies Record<string, Role>;
 
 export type Permission = keyof typeof REQUIRED_ROLE;

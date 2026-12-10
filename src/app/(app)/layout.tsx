@@ -4,6 +4,7 @@ import { Sidebar } from "@/components/shell/sidebar";
 import { LiveUpdates } from "@/components/shell/live-updates";
 import { WorkspaceProvider } from "@/components/shell/workspace";
 import { MentionTones } from "@/features/mentions/tones";
+import { FeedbackFooter } from "@/features/feedback/feedback-footer";
 import { TaskDialogProvider } from "@/features/tasks/task-dialog";
 import { todayIn } from "@/lib/dates";
 import { getPhases, listAllTasks, listMentions, listProjects, listSubteams, listUsers } from "@/server/queries";
@@ -40,7 +41,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <TaskDialogProvider>
         <div className="flex min-h-dvh">
           <Sidebar openCounts={openCounts} />
-          <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+          <main className="flex min-w-0 flex-1 flex-col">
+            {children}
+            <FeedbackFooter />
+          </main>
         </div>
         <CommandPalette />
         <LiveUpdates />

@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { runAction } from "@/server/action";
 import { buildSubteamSummary, discordTarget, sendSubteamSummary } from "@/server/services/discord";
 import { createAgendaItem, deleteAgendaItem, setAgendaStatus, updateAgendaItem } from "@/server/services/agenda";
+import { deleteFeedback, sendFeedback, setFeedbackResolved } from "@/server/services/feedback";
 import { createEvent, deleteEvent, updateEvent } from "@/server/services/events";
 import { updateJournalBody } from "@/server/services/journal-doc";
 import { createJournalEntry, deleteJournalEntry, moveJournalEntries, updateJournalEntry } from "@/server/services/journal";
@@ -95,6 +96,9 @@ export const deleteUserAction = async (uid: string, confirmName: string) => runA
 export const renameUserAction = async (uid: string, displayName: string) => runAction((a) => renameUser(a, { uid, displayName }));
 export const changeRoleAction = async (uid: string, role: string) => runAction((a) => changeRole(a, { uid, role }));
 export const setUserDisabledAction = async (uid: string, disabled: boolean) => runAction((a) => setUserDisabled(a, uid, disabled));
+export const sendFeedbackAction = async (input: unknown) => runAction((a) => sendFeedback(a, input).then(() => null), { refresh: false });
+export const resolveFeedbackAction = async (id: string, resolved: boolean) => runAction((a) => setFeedbackResolved(a, id, resolved));
+export const deleteFeedbackAction = async (id: string) => runAction((a) => deleteFeedback(a, id));
 export const inviteAction = async (input: unknown) => runAction((a) => createInvitation(a, input).then(() => null));
 export const revokeInviteAction = async (email: string) => runAction((a) => revokeInvitation(a, email));
 
