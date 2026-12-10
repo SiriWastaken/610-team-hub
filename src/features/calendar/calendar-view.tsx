@@ -215,6 +215,8 @@ export function CalendarView({
             const list = items.get(d) ?? [];
             const outside = view === "month" && d.slice(0, 7) !== month;
             const max = view === "month" ? 4 : 50;
+            const dayPhases = ws.phases.filter((p) => p.startDate <= d && d <= p.endDate);
+            const firstColumn = d === days[days.indexOf(d) - (days.indexOf(d) % 7)];
             return (
               <div
                 key={d}
@@ -225,7 +227,15 @@ export function CalendarView({
                   outside && "bg-sidebar/60",
                   range && d >= lo && d <= hi && "bg-accent-soft",
                 )}
+                style={dayPhases.length > 0 ? { background: `color-mix(in srgb, var(--sub-${dayPhases[0].color}) 7%, transparent)` } : undefined}
               >
+                {dayPhases.length > 0 && (
+                  <div className="absolute inset-x-0 top-0 flex h-0.5">
+                    {dayPhases.map((p) => (
+                      <div key={p.id} className="flex-1" style={{ background: `var(--sub-${p.color})` }} />
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center justify-between px-1">
                   {view === "month" && (
                     <Link
@@ -239,6 +249,21 @@ export function CalendarView({
                       {toUTCDate(d).getUTCDate()}
                     </Link>
                   )}
+                  {dayPhases
+                    .filter((p) => p.startDate === d || firstColumn)
+                    .map((p) => (
+                      <div key={p.id} className="group/phase relative ml-1 min-w-0 flex-1 hover:z-10">
+                        <span className="block truncate rounded-sm px-1 text-2xs leading-4 font-medium" style={{ background: `color-mix(in srgb, var(--sub-${p.color}) 30%, transparent)`, color: "var(--fg)" }}>
+                          {p.name}
+                        </span>
+                        <div role="tooltip" className="pointer-events-none absolute top-full left-0 mt-1 hidden w-max max-w-64 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs shadow-lg group-hover/phase:block">
+                          <div className="font-medium text-fg">{p.name}</div>
+                          <div className="tabular text-fg-2">
+                            {formatDate(p.startDate)} to {formatDate(p.endDate)}, {p.endDate.slice(0, 4)}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   {(canEdit || canCreateTask) && (
                     <button
                       type="button"
